@@ -23,7 +23,7 @@ local Shop = {}
 
 export type ShopController = {
 	apply: (stats: Theme.Stats) -> (),
-	setStatus: (message: string) -> (),
+	setStatus: (message: string, tone: string?) -> (),
 	open: () -> (),
 	close: () -> (),
 }
@@ -51,7 +51,7 @@ local PAD = 12
 local HEADER_HEIGHT = 92
 local CLOSE_HEIGHT = Theme.ButtonHeight
 local GAP = 8
-local HELPER = "Tap Buy on the next machine."
+local HELPER = "Each button sits beside its machine."
 
 local function displayKind(kind: string): string
 	if kind == "dropper" then
@@ -195,7 +195,7 @@ function Shop.mount(parent: GuiObject, purchase: (upgradeId: string) -> ()): Sho
 	scroll.ElasticBehavior = Enum.ElasticBehavior.WhenScrollable
 	scroll.VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar
 	scroll.AutomaticCanvasSize = Enum.AutomaticSize.None
-	scroll.CanvasSize = UDim2.new(1, 0, 0, 0)
+	scroll.CanvasSize = UDim2.fromScale(1, 0)
 	scroll.ScrollingEnabled = true
 	scroll.Active = true
 	scroll.ClipsDescendants = true
@@ -228,6 +228,26 @@ function Shop.mount(parent: GuiObject, purchase: (upgradeId: string) -> ()): Sho
 
 	local rows: { Row } = {}
 	local nextRow: Row? = nil
+	local latestCash = 0
+	local statusToken = 0
+
+	local function showStatus(message: string, tone: string?)
+		statusToken += 1
+		local token = statusToken
+		if message == "" then
+			status.Text = HELPER
+			status.TextColor3 = Theme.Cream
+			return
+		end
+		status.Text = message
+		status.TextColor3 = if tone == "good" then Theme.Amber else Theme.Ember
+		task.delay(3.5, function()
+			if token == statusToken then
+				status.Text = HELPER
+				status.TextColor3 = Theme.Cream
+			end
+		end)
+	end
 
 	local function scrollNextIntoView()
 		local target = nextRow
@@ -301,17 +321,6 @@ function Shop.mount(parent: GuiObject, purchase: (upgradeId: string) -> ()): Sho
 			stroke = Theme.Charcoal,
 			layoutOrder = 4,
 			zIndex = 24,
-			onActivated = function()
-				if click.owned then
-					return
-				end
-				local now = os.clock()
-				if now - click.lastClick < 0.25 then
-					return
-				end
-				click.lastClick = now
-				purchase(upgradeId)
-			end,
 		})
 		button:SetAttribute(Contract.Attributes.UpgradeId, upgradeId)
 
@@ -327,6 +336,22 @@ function Shop.mount(parent: GuiObject, purchase: (upgradeId: string) -> ()): Sho
 			affordable = false,
 			isNext = false,
 		}
+		button.Activated:Connect(function()
+			Theme.punch(button)
+			if row.click.owned then
+				return
+			end
+			local now = os.clock()
+			if now - row.click.lastClick < 0.25 then
+				return
+			end
+			row.click.lastClick = now
+			if not row.affordable then
+				local shortfall = math.max(0, row.cost - latestCash)
+				showStatus("Need $" .. Theme.formatAmount(shortfall) .. " more.", "bad")
+			end
+			purchase(upgradeId)
+		end)
 		table.insert(rows, row)
 	end
 
@@ -373,6 +398,7 @@ function Shop.mount(parent: GuiObject, purchase: (upgradeId: string) -> ()): Sho
 
 	local controller: ShopController = {
 		apply = function(stats: Theme.Stats)
+			latestCash = stats.cash
 			local visibleCount = 0
 			local markedNext = false
 			nextRow = nil
@@ -400,14 +426,8 @@ function Shop.mount(parent: GuiObject, purchase: (upgradeId: string) -> ()): Sho
 				notice.Visible = visibleCount == 0
 			end
 		end,
-		setStatus = function(message: string)
-			if message == "" then
-				status.Text = HELPER
-				status.TextColor3 = Theme.Cream
-				return
-			end
-			status.Text = message
-			status.TextColor3 = Theme.Ember
+		setStatus = function(message: string, tone: string?)
+			showStatus(message, tone)
 		end,
 		open = function()
 			overlay.Visible = true

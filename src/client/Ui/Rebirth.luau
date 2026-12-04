@@ -56,7 +56,7 @@ function Rebirth.mount(parent: GuiObject, requestRebirth: () -> ()): RebirthCont
 	scroll.ElasticBehavior = Enum.ElasticBehavior.WhenScrollable
 	scroll.VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar
 	scroll.AutomaticCanvasSize = Enum.AutomaticSize.None
-	scroll.CanvasSize = UDim2.new(1, 0, 0, 0)
+	scroll.CanvasSize = UDim2.fromScale(1, 0)
 	scroll.ScrollingEnabled = true
 	scroll.Active = true
 	scroll.ClipsDescendants = true
@@ -90,7 +90,7 @@ function Rebirth.mount(parent: GuiObject, requestRebirth: () -> ()): RebirthCont
 	})
 	addCopy({
 		name = "Effect",
-		text = "Rebirth clears the plot and multiplies income.",
+		text = "Rebirth clears the bay, resets cash, and multiplies every part after that.",
 		textSize = 16,
 		color = Theme.Cream,
 		wrapped = true,
@@ -164,18 +164,19 @@ function Rebirth.mount(parent: GuiObject, requestRebirth: () -> ()): RebirthCont
 		textColor = Theme.Cream,
 		stroke = Theme.Ember,
 		zIndex = 24,
-		onActivated = function()
-			if not allowed then
-				return
-			end
-			local now = os.clock()
-			if now - lastClick < 0.4 then
-				return
-			end
-			lastClick = now
-			requestRebirth()
-		end,
 	})
+	confirm.Activated:Connect(function()
+		Theme.punch(confirm)
+		if not allowed then
+			return
+		end
+		local now = os.clock()
+		if now - lastClick < 0.4 then
+			return
+		end
+		lastClick = now
+		requestRebirth()
+	end)
 	paintConfirm(confirm)
 
 	Theme.button(sheet, {

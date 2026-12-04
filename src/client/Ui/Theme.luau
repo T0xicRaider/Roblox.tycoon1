@@ -1,6 +1,11 @@
 --!strict
 -- Foundry colors, text, and the chrome every Frame is required to carry.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local Format = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Format"))
+
 local Theme = {
 	Charcoal = Color3.fromRGB(28, 26, 24),
 	Raised = Color3.fromRGB(46, 40, 34),
@@ -10,6 +15,7 @@ local Theme = {
 	Cream = Color3.fromRGB(255, 246, 230),
 	Ember = Color3.fromRGB(255, 90, 70),
 	EmberDeep = Color3.fromRGB(122, 46, 38),
+	Mint = Color3.fromRGB(140, 230, 170),
 	Margin = 12,
 	ButtonHeight = 56,
 	CornerRadius = 12,
@@ -334,59 +340,28 @@ function Theme.button(parent: Instance, options: ButtonOptions): TextButton
 end
 
 function Theme.formatAmount(value: number): string
-	if value ~= value or value == math.huge or value == -math.huge then
-		return "0"
-	end
-	local negative = value < 0
-	local amount = math.abs(value)
-	local suffix = ""
-	local scaled = amount
-	if amount >= 1e12 then
-		scaled = amount / 1e12
-		suffix = "T"
-	elseif amount >= 1e9 then
-		scaled = amount / 1e9
-		suffix = "B"
-	elseif amount >= 1e6 then
-		scaled = amount / 1e6
-		suffix = "M"
-	elseif amount >= 1e3 then
-		scaled = amount / 1e3
-		suffix = "K"
-	end
-
-	local body: string
-	if suffix == "" then
-		if math.abs(scaled - math.floor(scaled + 1e-4)) < 0.001 then
-			body = tostring(math.floor(scaled + 0.5))
-		elseif scaled < 10 then
-			body = string.format("%.2f", scaled)
-			body = (string.gsub(body, "0+$", ""))
-			body = (string.gsub(body, "%.$", ""))
-		else
-			body = string.format("%.1f", scaled)
-		end
-	elseif scaled >= 100 then
-		body = tostring(math.floor(scaled + 0.5))
-	else
-		body = string.format("%.1f", scaled)
-	end
-
-	if negative then
-		return "-" .. body .. suffix
-	end
-	return body .. suffix
+	return Format.compact(value)
 end
 
 function Theme.formatMultiplier(value: number): string
-	if value ~= value or value == math.huge or value == -math.huge then
-		return "x1"
+	return Format.multiplier(value)
+end
+
+function Theme.punch(gui: GuiObject)
+	local existing = gui:FindFirstChild("PunchScale")
+	local scale: UIScale
+	if existing ~= nil and existing:IsA("UIScale") then
+		scale = existing
+	else
+		scale = Instance.new("UIScale")
+		scale.Name = "PunchScale"
+		scale.Parent = gui
 	end
-	local rounded = math.floor(value * 100 + 0.5) / 100
-	local text = string.format("%.2f", rounded)
-	text = (string.gsub(text, "0+$", ""))
-	text = (string.gsub(text, "%.$", ""))
-	return "x" .. text
+	scale.Scale = 0.94
+	local tween = TweenService:Create(scale, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Scale = 1,
+	})
+	tween:Play()
 end
 
 function Theme.bindBottomSheet(sheet: Frame, host: GuiObject, heightRatio: number, maxHeight: number)
