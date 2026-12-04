@@ -22,3 +22,12 @@ The line starts at speed 16. Each belt is faster than the one before it: Slag 22
 1. Claim a bay and buy through the Slag Belt.
 2. Watch the belt slats and the ingots. They should speed up when the Slag Belt is bought, and again for each later belt.
 3. Confirm the shop still shows the same prices. A belt should not change how fast cash piles up, only how soon each part pays.
+
+### Next buy
+
+A bar under the cash cards names the next machine and fills as you save for it. A gold beam points from your character to that button. Before you claim a bay, the beam points at the nearest gold claim pad.
+
+1. On spawn, follow the beam to a CLAIM pad.
+2. After claiming, the bar should say the Slag Press is free, and the beam should point at its button.
+3. Buy it. The bar and the beam should move to the Bolt Press, partly empty until you have $25.
+4. When you can afford it, the bar turns green and reads ready.

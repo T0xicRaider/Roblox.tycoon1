@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Contract = require(ReplicatedStorage.Shared.Contract)
 local Format = require(ReplicatedStorage.Shared.Format)
+local NextGoal = require(ReplicatedStorage.Shared.NextGoal)
 local Theme = require(script.Parent:WaitForChild("Ui"):WaitForChild("Theme"))
 local economy = require(ReplicatedStorage.Shared.Config.Economy) :: Contract.EconomyConfig
 
@@ -145,37 +146,138 @@ highlight.OutlineTransparency = 0
 highlight.DepthMode = Enum.HighlightDepthMode.Occluded
 highlight.Enabled = false
 
-local function refreshHighlight()
-	local owned = ownedIds()
-	local nextPad: Instance? = nil
-	local nextAffordable = false
-	for _, id in order do
-		if owned[id] == true then
-			continue
+local function ownsPlot(): boolean
+	local player = Players.LocalPlayer
+	if player == nil then
+		return false
+	end
+	for _, plot in CollectionService:GetTagged(Contract.Tags.Plot) do
+		if plot:GetAttribute(Contract.Attributes.OwnerUserId) == player.UserId then
+			return true
 		end
-		local entry = entries[id]
-		if entry == nil or not requirementsMet(entry.requires, owned) then
-			continue
-		end
-		for pad in visuals do
-			if isMine(pad) and readString(pad, Contract.Attributes.UpgradeId) == id then
-				nextPad = pad
-				nextAffordable = entry.cost <= cash
-				break
+	end
+	return false
+end
+
+local function nearestClaim(): BasePart?
+	local player = Players.LocalPlayer
+	if player == nil then
+		return nil
+	end
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local origin = if root ~= nil and root:IsA("BasePart") then root.Position else Vector3.zero
+	local best: BasePart? = nil
+	local bestDistance = math.huge
+	for _, pad in CollectionService:GetTagged(Contract.Tags.Claim) do
+		if pad:IsA("BasePart") then
+			local ownerId = pad:GetAttribute(Contract.Attributes.OwnerUserId)
+			if ownerId == 0 or ownerId == nil then
+				local distance = (pad.Position - origin).Magnitude
+				if distance < bestDistance then
+					best = pad
+					bestDistance = distance
+				end
 			end
 		end
-		break
 	end
+	return best
+end
 
-	if nextPad == nil then
+local function nextPad(): (BasePart?, boolean)
+	local upgrades = {}
+	for _, id in order do
+		local entry = entries[id]
+		if entry ~= nil then
+			table.insert(upgrades, entry)
+		end
+	end
+	if not ownsPlot() then
+		return nearestClaim(), false
+	end
+	local goal = NextGoal.pick(upgrades, ownedIds(), cash)
+	if goal == nil then
+		return nil, false
+	end
+	for pad in visuals do
+		if pad:IsA("BasePart") and isMine(pad) and readString(pad, Contract.Attributes.UpgradeId) == goal.id then
+			return pad, goal.affordable
+		end
+	end
+	return nil, goal.affordable
+end
+
+local beam = Instance.new("Beam")
+beam.Name = "NextGoalBeam"
+beam.FaceCamera = true
+beam.Width0 = 0.35
+beam.Width1 = 1.15
+beam.LightEmission = 0.65
+beam.LightInfluence = 0
+beam.Color = ColorSequence.new(Color3.fromRGB(255, 186, 64))
+beam.Transparency = NumberSequence.new(0.2)
+beam.Texture = "rbxasset://textures/beam.png"
+beam.TextureSpeed = 1
+beam.TextureLength = 2
+beam.Enabled = false
+
+local playerAttachment: Attachment? = nil
+local targetAttachment: Attachment? = nil
+
+local function playerRoot(): BasePart?
+	local player = Players.LocalPlayer
+	local character = if player ~= nil then player.Character else nil
+	local root = if character ~= nil then character:FindFirstChild("HumanoidRootPart") else nil
+	if root ~= nil and root:IsA("BasePart") then
+		return root
+	end
+	return nil
+end
+
+local function pointBeam(target: BasePart?)
+	local root = playerRoot()
+	if root == nil or target == nil then
+		beam.Enabled = false
+		beam.Attachment0 = nil
+		beam.Attachment1 = nil
+		return
+	end
+	if playerAttachment == nil or playerAttachment.Parent ~= root then
+		if playerAttachment ~= nil then
+			playerAttachment:Destroy()
+		end
+		local from = Instance.new("Attachment")
+		from.Name = "NextGoalFrom"
+		from.Position = Vector3.new(0, 1.5, 0)
+		from.Parent = root
+		playerAttachment = from
+	end
+	if targetAttachment == nil or targetAttachment.Parent ~= target then
+		if targetAttachment ~= nil then
+			targetAttachment:Destroy()
+		end
+		local to = Instance.new("Attachment")
+		to.Name = "NextGoalTo"
+		to.Position = Vector3.new(0, target.Size.Y / 2 + 0.8, 0)
+		to.Parent = target
+		targetAttachment = to
+	end
+	beam.Attachment0 = playerAttachment
+	beam.Attachment1 = targetAttachment
+	beam.Enabled = true
+end
+
+local function refreshHighlight()
+	local pad, affordable = nextPad()
+	pointBeam(pad)
+	if pad == nil then
 		highlight.Adornee = nil
 		highlight.Enabled = false
 		return
 	end
-	highlight.Adornee = nextPad
+	highlight.Adornee = pad
 	highlight.Enabled = true
-	highlight.FillColor = if nextAffordable then Theme.Mint else Theme.Amber
-	highlight.OutlineColor = if nextAffordable then Theme.Mint else Theme.Amber
+	highlight.FillColor = if affordable then Theme.Mint else Theme.Amber
+	highlight.OutlineColor = if affordable then Theme.Mint else Theme.Amber
 end
 
 local function mount(pad: BasePart)
@@ -306,6 +408,10 @@ function TycoonClient.start()
 		return
 	end
 	highlight.Parent = workspace
+	beam.Parent = workspace
+	player.CharacterAdded:Connect(function()
+		task.defer(refreshHighlight)
+	end)
 
 	local function pullCash()
 		local value = player:GetAttribute(Contract.Attributes.Cash)
