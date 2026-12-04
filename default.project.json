@@ -32,35 +32,77 @@
         "$properties": {
           "Anchored": true,
           "Color": [
-            0.38823,
-            0.37254,
-            0.38823
+            0.06275,
+            0.07059,
+            0.13333
           ],
           "Locked": true,
+          "Material": "Concrete",
           "Position": [
             0,
             -10,
             0
           ],
           "Size": [
-            512,
+            2000,
             20,
-            512
+            2000
           ]
         }
       }
     },
     "Lighting": {
       "$properties": {
-        "Ambient": [
-          0,
-          0,
-          0
-        ],
-        "Brightness": 2,
+        "Ambient": [0.35294, 0.37647, 0.47059],
+        "Brightness": 2.6,
+        "ClockTime": 15.6,
+        "ColorShift_Bottom": [0.70588, 0.78431, 0.86275],
+        "ColorShift_Top": [1, 0.86275, 0.70588],
+        "EnvironmentDiffuseScale": 0.55,
+        "EnvironmentSpecularScale": 0.7,
+        "ExposureCompensation": 0.04,
+        "FogEnd": 100000,
+        "GeographicLatitude": 18,
         "GlobalShadows": true,
+        "OutdoorAmbient": [0.70588, 0.58824, 0.47059],
         "Outlines": false,
-        "Technology": "Voxel"
+        "ShadowSoftness": 0.28,
+        "Technology": "ShadowMap"
+      },
+      "FoundryAtmosphere": {
+        "$className": "Atmosphere",
+        "$properties": {
+          "Color": [1, 0.83922, 0.72941],
+          "Decay": [0.43137, 0.58824, 0.66667],
+          "Density": 0.26,
+          "Glare": 0.12,
+          "Haze": 1.3,
+          "Offset": 0.12
+        }
+      },
+      "FoundryColor": {
+        "$className": "ColorCorrectionEffect",
+        "$properties": {
+          "Brightness": 0.02,
+          "Contrast": 0.06,
+          "Saturation": 0.18,
+          "TintColor": [1, 0.96471, 0.92549]
+        }
+      },
+      "FoundryBloom": {
+        "$className": "BloomEffect",
+        "$properties": {
+          "Intensity": 0.35,
+          "Size": 18,
+          "Threshold": 1.15
+        }
+      },
+      "FoundrySun": {
+        "$className": "SunRaysEffect",
+        "$properties": {
+          "Intensity": 0.07,
+          "Spread": 0.12
+        }
       }
     },
     "SoundService": {
