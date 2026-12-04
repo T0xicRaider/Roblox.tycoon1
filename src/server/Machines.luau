@@ -137,26 +137,65 @@ local function buildDropper(
 		material = Enum.Material.Metal,
 		parent = model,
 	})
+	local mouthX = if slot.mouthX ~= nil then slot.mouthX else slot.machineX
+	local mouthY = if slot.mouthY ~= nil then slot.mouthY else slot.machineY + 3.15
+	local mouthZ = if slot.mouthZ ~= nil then slot.mouthZ else slot.machineZ
+	local lipX = if slot.lipX ~= nil then slot.lipX else Layout.beltX
+	local lipY = if slot.lipY ~= nil then slot.lipY else mouthY - 1.7
+	local lipZ = if slot.lipZ ~= nil then slot.lipZ else slot.machineZ
+	local mouthPos = world(originX, mouthX, mouthY, mouthZ)
+	local lipPos = world(originX, lipX, lipY, lipZ)
+	local bodyTop = base.Position.Y + 3.15
+	if mouthPos.Y > bodyTop + 0.3 then
+		local neckHeight = mouthPos.Y - bodyTop
+		Parts.create({
+			name = "Neck",
+			size = Vector3.new(1.05, neckHeight, 1.05),
+			position = Vector3.new(mouthPos.X - 0.25, (bodyTop + mouthPos.Y) / 2, mouthPos.Z),
+			color = Palette.dark,
+			material = Enum.Material.Metal,
+			parent = model,
+		})
+	end
+	Parts.create({
+		name = "Hopper",
+		size = Vector3.new(1.25, 1.05, 1.25),
+		position = mouthPos + Vector3.new(-0.2, 0.1, 0),
+		color = Palette.dark,
+		material = Enum.Material.Metal,
+		parent = model,
+	})
 	local mouth = Parts.create({
 		name = "Mouth",
-		size = Vector3.new(1.25, 0.35, 1.25),
-		position = base.Position + Vector3.new(0, 3.15, 0),
+		size = Vector3.new(0.85, 0.32, 0.85),
+		position = mouthPos,
 		color = Palette.molten,
 		material = Enum.Material.Neon,
 		parent = model,
 		canCollide = false,
 	})
-	local towardBelt = -slot.side
+	local delta = lipPos - mouthPos
+	local length = delta.Magnitude
+	if length < 0.2 then
+		length = 0.2
+	end
+	local direction = if delta.Magnitude > 0.05 then delta.Unit else Vector3.xAxis
+	local side = direction:Cross(Vector3.yAxis)
+	if side.Magnitude < 0.05 then
+		side = direction:Cross(Vector3.zAxis)
+	end
+	side = side.Unit
+	local up = side:Cross(direction).Unit
 	local chute = Parts.create({
 		name = "Chute",
-		size = Vector3.new(2.3, 0.35, 1.15),
-		position = base.Position + Vector3.new(towardBelt * 2.15, 0.35, 0),
+		size = Vector3.new(length, 0.22, 1.2),
+		position = mouthPos + delta * 0.5,
 		color = Palette.metal,
 		material = Enum.Material.Metal,
 		parent = model,
 		canCollide = false,
 	})
-	chute.CanCollide = false
+	chute.CFrame = CFrame.fromMatrix(mouthPos + delta * 0.5 - up * 0.62, direction, up)
 	local piston = Parts.create({
 		name = "Piston",
 		size = Vector3.new(0.7, 0.7, 0.7),

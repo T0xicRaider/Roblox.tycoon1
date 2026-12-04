@@ -1,6 +1,7 @@
 --!strict
 -- Foundry phone UI. Ui.start is the entry the client script already calls.
 -- Remotes are created by the server. This module only waits for them.
+-- Each purchase pad also gets one price-and-purpose sign.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -8,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Hud = require(script:WaitForChild("Hud"))
 local Onboarding = require(script:WaitForChild("Onboarding"))
+local PadLabels = require(script:WaitForChild("PadLabels"))
 local Rebirth = require(script:WaitForChild("Rebirth"))
 local Shop = require(script:WaitForChild("Shop"))
 local Theme = require(script:WaitForChild("Theme"))
@@ -61,6 +63,8 @@ function Ui.start()
 	if not playerGui:IsA("PlayerGui") then
 		error("PlayerGui missing")
 	end
+
+	PadLabels.start()
 
 	local existing = playerGui:FindFirstChild("FoundryHud")
 	if existing ~= nil then
