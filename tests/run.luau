@@ -77,17 +77,20 @@ local function parseEconomy(): { any }
 	local id: string? = nil
 	local kind: string? = nil
 	local multiplier: number? = nil
+	local beltSpeed: number? = nil
 	local function flush()
 		if id ~= nil and kind ~= nil then
 			table.insert(upgrades, {
 				id = id,
 				kind = kind,
 				valueMultiplier = multiplier,
+				beltSpeed = beltSpeed,
 			})
 		end
 		id = nil
 		kind = nil
 		multiplier = nil
+		beltSpeed = nil
 	end
 	for line in string.gmatch(text, "[^\n]+") do
 		local foundId = string.match(line, 'id = "([^"]+)"')
@@ -102,6 +105,10 @@ local function parseEconomy(): { any }
 		local foundMultiplier = string.match(line, "valueMultiplier = ([%d%.]+)")
 		if foundMultiplier ~= nil then
 			multiplier = tonumber(foundMultiplier)
+		end
+		local foundSpeed = string.match(line, "beltSpeed = ([%d%.]+)")
+		if foundSpeed ~= nil then
+			beltSpeed = tonumber(foundSpeed)
 		end
 	end
 	flush()
@@ -154,6 +161,20 @@ local function layoutSpec()
 		check(ids[slot.id] ~= true, "duplicate " .. slot.id)
 		ids[slot.id] = true
 	end
+	local previousSpeed = 16
+	local beltCount = 0
+	for _, upgrade in ipairs(upgrades) do
+		if upgrade.kind == "belt" then
+			beltCount += 1
+			local speed = upgrade.beltSpeed
+			check(typeof(speed) == "number" and speed > previousSpeed, "belt faster than the line before it")
+			if typeof(speed) == "number" then
+				previousSpeed = speed
+			end
+		end
+	end
+	check(beltCount == 4, "four belts")
+
 	check(#result.gates == upgraders, "one gate per upgrader")
 	local previousZ = -math.huge
 	for _, gate in ipairs(result.gates) do
