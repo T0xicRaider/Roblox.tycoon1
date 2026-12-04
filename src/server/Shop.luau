@@ -4,12 +4,15 @@ local Catalog = require(script.Parent:WaitForChild("Catalog"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local PlotWorld = require(script.Parent:WaitForChild("PlotWorld"))
 
-local REASON_CASH = "not enough cash"
-local REASON_LOCKED = "locked"
-local REASON_OWNED = "already owned"
-local REASON_ID = "bad id"
+local REASON_CASH = "Not enough cash yet."
+local REASON_LOCKED = "Buy the earlier machines first."
+local REASON_ID = "That machine isn't for sale."
+local REASON_LOADING = "Still loading your foundry."
+local ACTION_GAP = 0.12
 
 local purchaseResult: RemoteEvent? = nil
+local lastAction: { [Player]: number } = {}
+local arrivals: { [Player]: RBXScriptConnection? } = {}
 
 local Shop = {}
 
@@ -21,11 +24,25 @@ local function resultEvent(): RemoteEvent
 	return event
 end
 
+local function finite(value: number): boolean
+	return value == value and value > -math.huge and value < math.huge
+end
+
 local function report(player: Player, upgradeId: string, ok: boolean, reason: string)
 	if player.Parent == nil then
 		return
 	end
 	resultEvent():FireClient(player, upgradeId, ok, reason)
+end
+
+local function allowed(player: Player): boolean
+	local now = os.clock()
+	local previous = lastAction[player]
+	if previous ~= nil and now - previous < ACTION_GAP then
+		return false
+	end
+	lastAction[player] = now
+	return true
 end
 
 local function placeCharacter(player: Player, arrival: CFrame)
@@ -42,8 +59,40 @@ local function placeCharacter(player: Player, arrival: CFrame)
 	root.CFrame = arrival
 end
 
+local function deliver(player: Player, arrival: CFrame)
+	local previous = arrivals[player]
+	if previous then
+		previous:Disconnect()
+		arrivals[player] = nil
+	end
+	placeCharacter(player, arrival)
+	if player.Character ~= nil then
+		return
+	end
+	local connection: RBXScriptConnection
+	connection = player.CharacterAdded:Connect(function()
+		connection:Disconnect()
+		if arrivals[player] == connection then
+			arrivals[player] = nil
+		end
+		task.defer(function()
+			placeCharacter(player, arrival)
+		end)
+	end)
+	arrivals[player] = connection
+end
+
 function Shop.init(result: RemoteEvent)
 	purchaseResult = result
+end
+
+function Shop.forget(player: Player)
+	lastAction[player] = nil
+	local connection = arrivals[player]
+	if connection then
+		connection:Disconnect()
+		arrivals[player] = nil
+	end
 end
 
 function Shop.claim(player: Player, plotIndex: number)
@@ -54,19 +103,26 @@ function Shop.claim(player: Player, plotIndex: number)
 	if state == nil or state.plotIndex ~= nil then
 		return
 	end
+	if not state.ready then
+		state.pendingPlot = plotIndex
+		return
+	end
 	local arrival = PlotWorld.assign(plotIndex, player)
 	if arrival == nil then
 		return
 	end
 	state.plotIndex = plotIndex
 	PlotWorld.sync(plotIndex, state.owned)
-	placeCharacter(player, arrival)
+	deliver(player, arrival)
 	PlayerData.mirror(player)
 	PlayerData.pushSnapshot(player, true)
 end
 
 function Shop.purchase(player: Player, upgradeId: any)
 	if player.Parent == nil then
+		return
+	end
+	if not allowed(player) then
 		return
 	end
 	local echoed = ""
@@ -85,7 +141,11 @@ function Shop.purchase(player: Player, upgradeId: any)
 	end
 
 	local state = PlayerData.get(player)
-	if state == nil or state.plotIndex == nil then
+	if state == nil or not state.ready then
+		report(player, upgradeId, false, REASON_LOADING)
+		return
+	end
+	if state.plotIndex == nil then
 		report(player, upgradeId, false, REASON_LOCKED)
 		return
 	end
@@ -98,12 +158,11 @@ function Shop.purchase(player: Player, upgradeId: any)
 	end
 
 	if state.owned[upgradeId] == true then
-		report(player, upgradeId, false, REASON_OWNED)
 		return
 	end
 
 	local cost = upgrade.cost
-	if cost ~= cost or cost == math.huge or cost == -math.huge then
+	if not finite(cost) or cost < 0 then
 		report(player, upgradeId, false, REASON_LOCKED)
 		return
 	end
@@ -114,9 +173,11 @@ function Shop.purchase(player: Player, upgradeId: any)
 
 	state.cash -= cost
 	state.owned[upgradeId] = true
+	state.dirty = true
 	local plotIndex = state.plotIndex
 	if plotIndex ~= nil then
 		PlotWorld.sync(plotIndex, state.owned)
+		PlotWorld.celebrate(plotIndex, upgradeId)
 	end
 	PlayerData.mirror(player)
 	report(player, upgradeId, true, "")
@@ -124,22 +185,23 @@ function Shop.purchase(player: Player, upgradeId: any)
 end
 
 function Shop.rebirth(player: Player)
-	if player.Parent == nil then
+	if player.Parent == nil or not allowed(player) then
 		return
 	end
 	local state = PlayerData.get(player)
-	if state == nil or not PlayerData.canRebirth(state) then
+	if state == nil or not state.ready or not PlayerData.canRebirth(state) then
 		return
 	end
 
 	local plotIndex = state.plotIndex
 	local startingCash = Catalog.startingCash()
-	if startingCash ~= startingCash or startingCash == math.huge or startingCash == -math.huge then
+	if not finite(startingCash) or startingCash < 0 then
 		startingCash = 0
 	end
 	state.cash = startingCash
 	table.clear(state.owned)
 	state.rebirths += 1
+	state.dirty = true
 	if plotIndex ~= nil then
 		PlotWorld.haltProduction(plotIndex)
 		PlotWorld.sync(plotIndex, state.owned)
