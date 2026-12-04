@@ -1,10 +1,11 @@
 --!strict
--- Phone HUD: cash, income, rebirths, multiplier, the next buy, and the two thumb actions.
+-- Phone HUD: cash, income, rebirths, multiplier, the next buy, the rebirth goal, and the two thumb actions.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local NextGoal = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("NextGoal"))
+local RebirthProgress = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("RebirthProgress"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Economy = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Economy"))
 
@@ -19,6 +20,11 @@ local CARD_HEIGHT = 64
 local CARD_STRIDE = 72
 local GOAL_GAP = 8
 local GOAL_HEIGHT = 56
+local REBIRTH_GAP = 8
+local REBIRTH_HEIGHT = 48
+local GOAL_TOP = CARD_STRIDE + CARD_HEIGHT + 4 + GOAL_GAP
+local REBIRTH_TOP = GOAL_TOP + GOAL_HEIGHT + REBIRTH_GAP
+local STATS_HEIGHT = REBIRTH_TOP + REBIRTH_HEIGHT
 local BUTTON_HEIGHT = Theme.ButtonHeight
 local MARGIN = Theme.Margin
 
@@ -75,7 +81,7 @@ end
 function Hud.mount(parent: GuiObject, openShop: () -> (), openRebirth: () -> ()): HudController
 	local stats = Theme.frame(parent, {
 		name = "Stats",
-		size = UDim2.new(1, -MARGIN * 2, 0, CARD_STRIDE + CARD_HEIGHT + 4 + GOAL_GAP + GOAL_HEIGHT),
+		size = UDim2.new(1, -MARGIN * 2, 0, STATS_HEIGHT),
 		position = UDim2.fromOffset(MARGIN, MARGIN),
 		backgroundTransparency = 1,
 		strokeTransparency = 1,
@@ -86,7 +92,7 @@ function Hud.mount(parent: GuiObject, openShop: () -> (), openRebirth: () -> ())
 	local goalCard = Theme.frame(stats, {
 		name = "NextGoal",
 		size = UDim2.new(1, 0, 0, GOAL_HEIGHT),
-		position = UDim2.fromOffset(0, CARD_STRIDE + CARD_HEIGHT + 4 + GOAL_GAP),
+		position = UDim2.fromOffset(0, GOAL_TOP),
 		background = Theme.Raised,
 		stroke = Theme.Amber,
 		strokeThickness = 2,
@@ -147,6 +153,73 @@ function Hud.mount(parent: GuiObject, openShop: () -> (), openRebirth: () -> ())
 		end
 		fill.Size = UDim2.fromScale(goal.progress, 1)
 		fill.BackgroundColor3 = if goal.affordable then Theme.Mint else Theme.Amber
+	end
+
+	local rebirthCard = Theme.frame(stats, {
+		name = "RebirthGoal",
+		size = UDim2.new(1, 0, 0, REBIRTH_HEIGHT),
+		position = UDim2.fromOffset(0, REBIRTH_TOP),
+		background = Theme.Raised,
+		stroke = Theme.Ember,
+		strokeThickness = 2,
+		padding = 8,
+		clips = true,
+		zIndex = 2,
+	})
+	local rebirthTitle = Theme.label(rebirthCard, {
+		name = "Title",
+		text = "Rebirth goal is syncing.",
+		textSize = 16,
+		color = Theme.Cream,
+		size = UDim2.new(1, 0, 0, 18),
+		truncate = true,
+		zIndex = 3,
+	})
+	local rebirthTrack = Instance.new("Frame")
+	rebirthTrack.Name = "Track"
+	rebirthTrack.BackgroundColor3 = Theme.Charcoal
+	rebirthTrack.BorderSizePixel = 0
+	rebirthTrack.Position = UDim2.fromOffset(0, 22)
+	rebirthTrack.Size = UDim2.new(1, 0, 0, 10)
+	rebirthTrack.ZIndex = 3
+	rebirthTrack.Parent = rebirthCard
+	local rebirthTrackCorner = Instance.new("UICorner")
+	rebirthTrackCorner.CornerRadius = UDim.new(0, 5)
+	rebirthTrackCorner.Parent = rebirthTrack
+	local rebirthFill = Instance.new("Frame")
+	rebirthFill.Name = "Fill"
+	rebirthFill.BackgroundColor3 = Theme.Ember
+	rebirthFill.BorderSizePixel = 0
+	rebirthFill.Size = UDim2.fromScale(0, 1)
+	rebirthFill.ZIndex = 4
+	rebirthFill.Parent = rebirthTrack
+	local rebirthFillCorner = Instance.new("UICorner")
+	rebirthFillCorner.CornerRadius = UDim.new(0, 5)
+	rebirthFillCorner.Parent = rebirthFill
+
+	local phrases: RebirthProgress.Phrases = {
+		compact = Theme.formatAmount,
+		multiplier = Theme.formatMultiplier,
+	}
+
+	local function showRebirth(nextStats: Theme.Stats)
+		local goal = RebirthProgress.read({
+			upgrades = Economy.upgrades,
+			owned = nextStats.owned,
+			cash = nextStats.cash,
+			rebirths = nextStats.rebirths,
+			minimumOwnedDroppers = Economy.rebirth.minimumOwnedDroppers,
+			multiplierPerRebirth = Economy.rebirth.multiplierPerRebirth,
+			nextRebirthCost = nextStats.nextRebirthCost,
+			canRebirth = nextStats.canRebirth,
+			hasSnapshot = nextStats.hasSnapshot,
+		}, phrases)
+		rebirthTitle.Text = goal.headline
+		rebirthFill.Size = UDim2.fromScale(goal.progress, 1)
+		local accent = if goal.phase == "ready" then Theme.Mint else Theme.Ember
+		rebirthFill.BackgroundColor3 = accent
+		rebirthTitle.TextColor3 = if goal.phase == "ready" then Theme.Mint else Theme.Cream
+		Theme.setStroke(rebirthCard, accent, 2)
 	end
 
 	local cashValue = statCard(stats, "CashCard", "Cash", 0, 0, Theme.Amber)
@@ -286,6 +359,7 @@ function Hud.mount(parent: GuiObject, openShop: () -> (), openRebirth: () -> ())
 			rebirthValue.Text = Theme.formatAmount(nextStats.rebirths)
 			multiplierValue.Text = Theme.formatMultiplier(nextStats.multiplier)
 			showGoal(nextStats)
+			showRebirth(nextStats)
 			setRebirthPulse(nextStats.canRebirth)
 			if not nextStats.hasSnapshot or not primed then
 				primed = nextStats.hasSnapshot
