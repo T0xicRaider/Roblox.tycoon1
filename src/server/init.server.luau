@@ -1,1 +1,5 @@
-print("Hello world, from server!")
+--!strict
+
+local TycoonServer = require(script:WaitForChild("TycoonServer"))
+
+TycoonServer.start()
