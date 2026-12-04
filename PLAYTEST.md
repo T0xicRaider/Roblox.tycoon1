@@ -15,6 +15,13 @@ The DataStore name is `Foundry_v1`. Studio and the published game do not share k
 
 ## What landed
 
+### Droppers and pad signs
+
+Droppers sit beside the belt, with a chute aimed at it. Each purchase pad has one sign: name, what it does, and the price.
+
+1. Claim a bay and look at the first press. The chute should point at the belt, and the pad beside it should show one sign, not two.
+2. Buy it. The sign should switch to owned, and the next sign should say whether you can afford it.
+
 ### Belt speed
 
 The line starts at speed 16. Each belt is faster than the one before it: Slag 22, Rolling 30, Quench 40, Casting 52. Cash per second is unchanged. Parts just arrive sooner.
