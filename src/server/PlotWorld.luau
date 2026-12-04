@@ -1,6 +1,6 @@
 --!strict
 -- Six foundry bays, built from Layout. Buttons sit beside the machine they buy.
--- Parts still spawn at the belt head so travel time stays on the economy curve.
+-- Parts spawn in a dropper mouth, slide down the chute, fall onto the belt, then ride.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -15,6 +15,8 @@ local Machines = require(script.Parent:WaitForChild("Machines"))
 local Parts = require(script.Parent:WaitForChild("Parts"))
 
 local IDLE_BELT_SPEED = 12
+local SLIDE_SPEED = 18
+local FALL_SPEED = 9
 local MAX_DROPS = 300
 local TOUCH_COOLDOWN = 0.5
 local INGOT_SIZE = 1.3
@@ -28,6 +30,8 @@ export type WorldHooks = {
 	beltSpeed: (player: Player) -> number,
 }
 
+type Motion = "slide" | "fall" | "belt"
+
 type Drop = {
 	part: Part,
 	x: number,
@@ -36,6 +40,19 @@ type Drop = {
 	cashValue: number,
 	born: number,
 	applied: { [string]: boolean },
+	motion: Motion,
+	motionT: number,
+	slideDuration: number,
+	fallDuration: number,
+	mouthX: number,
+	mouthY: number,
+	mouthZ: number,
+	lipX: number,
+	lipY: number,
+	lipZ: number,
+	landX: number,
+	landY: number,
+	landZ: number,
 }
 
 type Plot = {
@@ -294,33 +311,39 @@ local function connectPad(plot: Plot, pad: BasePart, upgradeId: string)
 	end)
 end
 
-local function hashId(id: string): number
-	local hash = 0
-	for index = 1, #id do
-		hash += string.byte(id, index)
-	end
-	return hash
-end
-
 local function createIngot(plot: Plot, upgrade: Contract.UpgradeConfig)
 	if #plot.drops >= MAX_DROPS then
 		return
 	end
+	local slot = slotById[upgrade.id]
+	if slot == nil then
+		return
+	end
+	local mouthXOffset = slot.mouthX
+	local mouthY = slot.mouthY
+	local mouthZ = slot.mouthZ
+	local lipXOffset = slot.lipX
+	local lipY = slot.lipY
+	local lipZ = slot.lipZ
+	if mouthXOffset == nil or mouthY == nil or mouthZ == nil or lipXOffset == nil or lipY == nil or lipZ == nil then
+		return
+	end
 	local perDrop = upgrade.cashPerDrop
 	local cashValue = if perDrop ~= nil and finite(perDrop) then perDrop else 0
-	local slot = slotById[upgrade.id]
-	local lane = if slot ~= nil then slot.lane else 0
-	local zone = if slot ~= nil then slot.zone else 0
-	local stagger = (hashId(upgrade.id) % 5) * 0.16
 	local layout = plot.layout
-	local x = plot.originX + layout.beltX + lane
-	local z = layout.beltStartZ + 1.5 + stagger
-	local y = layout.floorTop + layout.beltHeight + INGOT_SIZE / 2 + 0.15
+	local mouthX = plot.originX + mouthXOffset
+	local lipX = plot.originX + lipXOffset
+	local landX = plot.originX + layout.beltX + slot.lane
+	local landY = layout.floorTop + layout.beltHeight + INGOT_SIZE / 2 + 0.15
+	local landZ = lipZ
+	local slideDistance = (Vector3.new(lipX, lipY, lipZ) - Vector3.new(mouthX, mouthY, mouthZ)).Magnitude
+	local slideDuration = slideDistance / SLIDE_SPEED
+	local fallDuration = math.max(lipY - landY, 0.4) / FALL_SPEED
 	local part = Parts.create({
 		name = "Ingot",
 		size = Vector3.new(INGOT_SIZE, INGOT_SIZE, INGOT_SIZE),
-		position = Vector3.new(x, y, z),
-		color = Palette.zone(zone),
+		position = Vector3.new(mouthX, mouthY, mouthZ),
+		color = Palette.zone(slot.zone),
 		material = Enum.Material.Neon,
 		parent = plot.dropsFolder,
 		canCollide = false,
@@ -331,12 +354,25 @@ local function createIngot(plot: Plot, upgrade: Contract.UpgradeConfig)
 	part:SetAttribute(CASH_VALUE, cashValue)
 	table.insert(plot.drops, {
 		part = part,
-		x = x,
-		y = y,
-		z = z,
+		x = mouthX,
+		y = mouthY,
+		z = mouthZ,
 		cashValue = cashValue,
 		born = os.clock(),
 		applied = {},
+		motion = "slide",
+		motionT = 0,
+		slideDuration = slideDuration,
+		fallDuration = fallDuration,
+		mouthX = mouthX,
+		mouthY = mouthY,
+		mouthZ = mouthZ,
+		lipX = lipX,
+		lipY = lipY,
+		lipZ = lipZ,
+		landX = landX,
+		landY = landY,
+		landZ = landZ,
 	})
 	local motion = plot.dropMotion[upgrade.id]
 	if motion ~= nil then
@@ -426,9 +462,48 @@ local function stepMotions(plot: Plot, now: number)
 	end
 end
 
+local function stepOntoBelt(drop: Drop, dt: number)
+	if drop.motion == "slide" then
+		drop.motionT += dt
+		local duration = drop.slideDuration
+		local alpha = if duration <= 0 then 1 else math.clamp(drop.motionT / duration, 0, 1)
+		drop.x = drop.mouthX + (drop.lipX - drop.mouthX) * alpha
+		drop.y = drop.mouthY + (drop.lipY - drop.mouthY) * alpha
+		drop.z = drop.mouthZ + (drop.lipZ - drop.mouthZ) * alpha
+		if alpha >= 1 then
+			drop.motion = "fall"
+			drop.motionT = 0
+			drop.x = drop.lipX
+			drop.y = drop.lipY
+			drop.z = drop.lipZ
+		end
+	elseif drop.motion == "fall" then
+		drop.motionT += dt
+		local duration = drop.fallDuration
+		local alpha = if duration <= 0 then 1 else math.clamp(drop.motionT / duration, 0, 1)
+		local eased = alpha * alpha
+		drop.x = drop.lipX + (drop.landX - drop.lipX) * eased
+		drop.y = drop.lipY + (drop.landY - drop.lipY) * eased
+		drop.z = drop.lipZ + (drop.landZ - drop.lipZ) * eased
+		if alpha >= 1 then
+			drop.motion = "belt"
+			drop.x = drop.landX
+			drop.y = drop.landY
+			drop.z = drop.landZ
+		end
+	end
+	if drop.part.Parent ~= nil then
+		drop.part.CFrame = CFrame.new(drop.x, drop.y, drop.z)
+	end
+end
+
 local function advanceDrop(plot: Plot, drop: Drop, dt: number, speed: number, owner: Player): string
 	if drop.part.Parent == nil then
 		return "discard"
+	end
+	if drop.motion ~= "belt" then
+		stepOntoBelt(drop, dt)
+		return "keep"
 	end
 	local previousZ = drop.z
 	drop.z += speed * dt

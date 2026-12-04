@@ -2,14 +2,16 @@
 -- Plot geometry in studs, relative to each plot's center on the floor.
 -- +X is right of the belt, +Z is toward the collector, -Z is the entrance.
 --
--- Cross-section of the +X half:
---   0   belt, and the arches that upgrade parts
---   18  dropper machine
---   28  dropper button
---   38  walkway
---   48  button for a furnace, belt, or floor
---   58  that machine
---   74  wall
+-- Droppers stand in two staggered columns on the pad side (-X) of the belt,
+-- upstream. Each chute aims at the belt. Furnace arches are downstream of that
+-- bank, so a part still passes every owned upgrader.
+--
+--   0      belt
+--   7.1    near dropper column
+--   13.6   far dropper column
+--   17–24  dropper buttons, then the walkway at 38
+--   48/58  button and console for a furnace, belt, or floor
+--   74     wall
 --
 -- Buttons sit on the walkway side of the machine they buy. Belt length can change
 -- without changing travel time: authored belt speeds are scaled by
@@ -28,16 +30,23 @@ Layout.beltX = 0
 -- Authored speed 16 crosses this many studs in 8.5s, matching the old belt.
 Layout.beltReferenceLength = 136
 
-local DROP_PITCH = 12
+local ROW_PITCH = 7
+local COLUMN_STAGGER = ROW_PITCH * 0.5
+local COLUMN_GAP = 6.5
+local PAD_OUTSET = 10
+local PAD_SIDE = -1
+local NEAR_X = PAD_SIDE * (Layout.beltHalfWidth + 2.6)
+local FAR_X = NEAR_X + PAD_SIDE * COLUMN_GAP
+local NEAR_LIP_Y = 4.8
+local FAR_LIP_Y = 7.2
+local MOUTH_RAISE = 1.7
+local FURNACE_GAP = 6
 local FRONT_CLAIM = 22
 local FRONT_BELT = 36
 local FRONT_FIRST_DROP = 52
-local AFTER_DROPPERS = 36
 local BACK_MARGIN = 28
 local FEATURE_SPREAD = 9
 local PAD_Y = Layout.floorTop + Layout.padHeight / 2
-local DROPPER_X = 18
-local DROPPER_PAD_X = 28
 local WALK_X = 38
 local FEATURE_X = 58
 local FEATURE_PAD_X = 48
@@ -58,6 +67,12 @@ export type Slot = {
 	lane: number,
 	gateZ: number?,
 	multiplier: number?,
+	mouthX: number?,
+	mouthY: number?,
+	mouthZ: number?,
+	lipX: number?,
+	lipY: number?,
+	lipZ: number?,
 }
 
 export type Gate = {
@@ -177,20 +192,31 @@ function Layout.compute(upgrades: { any }): Result
 	end
 
 	local dropperCount = 0
+	local upgraderCount = 0
 	for _, item in ipairs(items) do
 		if item.kind == "dropper" then
 			dropperCount += 1
+		elseif item.kind == "upgrader" then
+			upgraderCount += 1
 		end
 	end
-	local rows = math.max(1, math.ceil(dropperCount / 2))
-	local dropperSpan = (rows - 1) * DROP_PITCH
-	local depth = FRONT_FIRST_DROP + dropperSpan + AFTER_DROPPERS + BACK_MARGIN
+	local rows = if dropperCount > 0 then math.ceil(dropperCount / 2) else 1
+	local bank = (rows - 1) * ROW_PITCH
+	if dropperCount > 0 then
+		bank += COLUMN_STAGGER
+	end
+	local furnaceSpan = if upgraderCount > 1 then (upgraderCount - 1) * FEATURE_SPREAD else 0
+	local furnaceRun = math.max(18, furnaceSpan)
+	local depth = FRONT_FIRST_DROP + bank + FURNACE_GAP + furnaceRun + 14 + BACK_MARGIN
 	local front = -depth / 2
 	local back = depth / 2
 	local zFirst = front + FRONT_FIRST_DROP
 	local beltStartZ = front + FRONT_BELT
-	local lastDropperZ = zFirst + dropperSpan
-	local collectorFrontZ = lastDropperZ + AFTER_DROPPERS
+	local lastDropperZ = if dropperCount > 0
+		then zFirst + (math.ceil(dropperCount / 2) - 1) * ROW_PITCH + COLUMN_STAGGER
+		else beltStartZ
+	local furnaceStart = lastDropperZ + FURNACE_GAP
+	local collectorFrontZ = furnaceStart + furnaceRun + 8
 	local collectorCenterZ = collectorFrontZ + 6
 	local claimZ = front + FRONT_CLAIM
 	local beltLength = math.max(4, collectorFrontZ - beltStartZ)
@@ -238,8 +264,10 @@ function Layout.compute(upgrades: { any }): Result
 		if item.kind == "dropper" then
 			dropperIndex += 1
 			local row = math.floor((dropperIndex - 1) / 2)
-			local side = if dropperIndex % 2 == 1 then -1 else 1
-			local z = zFirst + row * DROP_PITCH
+			local near = dropperIndex % 2 == 1
+			local z = zFirst + row * ROW_PITCH + (if near then 0 else COLUMN_STAGGER)
+			local machineX = if near then NEAR_X else FAR_X
+			local lipY = if near then NEAR_LIP_Y else FAR_LIP_Y
 			local span = dropperSpanByZone[item.zone]
 			if span == nil then
 				dropperSpanByZone[item.zone] = { min = z, max = z }
@@ -251,16 +279,22 @@ function Layout.compute(upgrades: { any }): Result
 				id = item.id,
 				kind = item.kind,
 				zone = item.zone,
-				side = side,
-				machineX = side * DROPPER_X,
+				side = PAD_SIDE,
+				machineX = machineX,
 				machineY = machineY(item.kind),
 				machineZ = z,
-				padX = side * DROPPER_PAD_X,
+				padX = machineX + PAD_SIDE * PAD_OUTSET,
 				padY = PAD_Y,
 				padZ = z,
-				lane = side * 1.35,
+				lane = if near then -0.7 else 0.7,
 				gateZ = nil,
 				multiplier = nil,
+				mouthX = machineX + 1.15,
+				mouthY = lipY + MOUTH_RAISE,
+				mouthZ = z,
+				lipX = if near then Layout.beltX - 1.05 else Layout.beltX + 0.15,
+				lipY = lipY,
+				lipZ = z,
 			}
 			addSlot(slot)
 			if firstDropper == nil then
@@ -320,6 +354,21 @@ function Layout.compute(upgrades: { any }): Result
 		return (beltStartZ + collectorFrontZ) / 2
 	end
 
+	local furnaceZ: { [string]: number } = {}
+	local furnaceIndex = 0
+	local furnaceEnd = math.max(furnaceStart, collectorFrontZ - 5)
+	for _, item in ipairs(items) do
+		if item.kind == "upgrader" then
+			furnaceIndex += 1
+			local z = (furnaceStart + furnaceEnd) / 2
+			if upgraderCount > 1 then
+				local alpha = (furnaceIndex - 1) / (upgraderCount - 1)
+				z = furnaceStart + (furnaceEnd - furnaceStart) * alpha
+			end
+			furnaceZ[item.id] = z
+		end
+	end
+
 	local gates: { Gate } = {}
 	for zoneIndex, group in featuresByZone do
 		local left: { Item } = {}
@@ -337,7 +386,10 @@ function Layout.compute(upgrades: { any }): Result
 			for index, item in ipairs(sideItems) do
 				local z = z0 + (index - 1) * FEATURE_SPREAD
 				if item.kind == "upgrader" then
-					z = math.clamp(z, beltStartZ + 5, collectorFrontZ - 5)
+					local downstream = furnaceZ[item.id]
+					if downstream ~= nil then
+						z = downstream
+					end
 				end
 				local slot: Slot = {
 					id = item.id,
