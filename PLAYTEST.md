@@ -66,3 +66,4 @@ The first rebirth is still about 50 minutes away. A bar under the next buy shows
 3. Open Rebirth. It should say you have 1 of 30 presses, that the bar counts every machine on the way (1/48), and that rebirth raises income to x2. The confirm button stays dark.
 4. Buy the Bolt Press. The bar should read `Rebirth to x2  ·  2/48`. A later belt, furnace, or floor should move the count by one as well.
 5. Cash, prices, and the machines you already owned should be the same as before this build. Load an older save and confirm the cash, rebirths, and machines are still there.
+6. Shrink the Studio window short, or use a phone-sized view. Shop and Rebirth stay tappable, and the opening hint does not cover them. If the rebirth bar no longer fits, it hides and the Rebirth button shows the same count, such as `Rebirth 1/48`.

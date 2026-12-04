@@ -201,6 +201,25 @@ function Hud.mount(parent: GuiObject, openShop: () -> (), openRebirth: () -> ())
 		compact = Theme.formatAmount,
 		multiplier = Theme.formatMultiplier,
 	}
+	local BASE_STATS_HEIGHT = GOAL_TOP + GOAL_HEIGHT
+	local CLEARANCE = 8
+	local latestGoal: RebirthProgress.View? = nil
+	local layoutGoal: () -> () = function() end
+
+	local function buttonLabel(goal: RebirthProgress.View): string
+		if goal.phase == "building" and goal.totalSteps > 0 then
+			local owned = math.min(goal.ownedSteps, goal.totalSteps)
+			return "Rebirth " .. tostring(owned) .. "/" .. tostring(goal.totalSteps)
+		end
+		if goal.phase == "building" and goal.requiredDroppers > 0 then
+			local owned = math.min(goal.ownedDroppers, goal.requiredDroppers)
+			return "Rebirth " .. tostring(owned) .. "/" .. tostring(goal.requiredDroppers)
+		end
+		if goal.phase == "cash" and goal.remainingCash > 0 then
+			return "Need $" .. Theme.formatAmount(goal.remainingCash)
+		end
+		return "Rebirth"
+	end
 
 	local function showRebirth(nextStats: Theme.Stats)
 		local goal = RebirthProgress.read({
@@ -214,12 +233,14 @@ function Hud.mount(parent: GuiObject, openShop: () -> (), openRebirth: () -> ())
 			canRebirth = nextStats.canRebirth,
 			hasSnapshot = nextStats.hasSnapshot,
 		}, phrases)
+		latestGoal = goal
 		rebirthTitle.Text = goal.headline
 		rebirthFill.Size = UDim2.fromScale(goal.progress, 1)
 		local accent = if goal.phase == "ready" then Theme.Mint else Theme.Ember
 		rebirthFill.BackgroundColor3 = accent
 		rebirthTitle.TextColor3 = if goal.phase == "ready" then Theme.Mint else Theme.Cream
 		Theme.setStroke(rebirthCard, accent, 2)
+		layoutGoal()
 	end
 
 	local cashValue = statCard(stats, "CashCard", "Cash", 0, 0, Theme.Amber)
@@ -285,6 +306,37 @@ function Hud.mount(parent: GuiObject, openShop: () -> (), openRebirth: () -> ())
 		zIndex = 4,
 		onActivated = openRebirth,
 	})
+	rebirthButton.TextTruncate = Enum.TextTruncate.AtEnd
+
+	-- The rebirth bar sits under the cash cards. On a short window it would land on
+	-- Shop and Rebirth, so it folds away and the count moves onto the Rebirth button.
+	layoutGoal = function()
+		local showBar = true
+		if parent.AbsoluteSize.Y > 1 and actions.AbsoluteSize.Y > 1 then
+			local limit = actions.AbsolutePosition.Y - CLEARANCE
+			if banner.Visible and banner.AbsoluteSize.Y > 1 then
+				limit = math.min(limit, banner.AbsolutePosition.Y - CLEARANCE)
+			end
+			local barBottom = parent.AbsolutePosition.Y + MARGIN + STATS_HEIGHT
+			showBar = barBottom <= limit
+		end
+		rebirthCard.Visible = showBar
+		local statsHeight = if showBar then STATS_HEIGHT else BASE_STATS_HEIGHT
+		if stats.Size.Y.Offset ~= statsHeight then
+			stats.Size = UDim2.new(1, -MARGIN * 2, 0, statsHeight)
+		end
+		local goal = latestGoal
+		if showBar or goal == nil then
+			rebirthButton.Text = "Rebirth"
+		else
+			rebirthButton.Text = buttonLabel(goal)
+		end
+	end
+	parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutGoal)
+	actions:GetPropertyChangedSignal("AbsolutePosition"):Connect(layoutGoal)
+	actions:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutGoal)
+	banner:GetPropertyChangedSignal("Visible"):Connect(layoutGoal)
+	task.defer(layoutGoal)
 
 	local primed = false
 	local lastCash = 0

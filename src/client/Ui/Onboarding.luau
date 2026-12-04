@@ -23,17 +23,21 @@ export type OnboardingController = {
 	apply: (stats: Theme.Stats) -> (),
 }
 
+local HINT_HEIGHT = 118
+local HINT_GAP = 8
+local CLEARANCE = 8
+
 function Onboarding.mount(parent: GuiObject): OnboardingController
 	local player = Players.LocalPlayer
-	local top = Theme.Margin + 150
 	local statsCard = parent:FindFirstChild("Stats")
+	local top = Theme.Margin + 150
 	if statsCard ~= nil and statsCard:IsA("GuiObject") then
-		top = statsCard.Position.Y.Offset + statsCard.Size.Y.Offset + 8
+		top = statsCard.Position.Y.Offset + statsCard.Size.Y.Offset + HINT_GAP
 	end
 
 	local card = Theme.frame(parent, {
 		name = "Onboarding",
-		size = UDim2.new(1, -Theme.Margin * 2, 0, 118),
+		size = UDim2.new(1, -Theme.Margin * 2, 0, HINT_HEIGHT),
 		position = UDim2.fromOffset(Theme.Margin, top),
 		background = Theme.Charcoal,
 		stroke = Theme.Amber,
@@ -66,6 +70,7 @@ function Onboarding.mount(parent: GuiObject): OnboardingController
 	})
 
 	local dismissed = false
+	local fits = true
 	local ownsPlot = false
 	local previousOwned = 0
 
@@ -113,7 +118,7 @@ function Onboarding.mount(parent: GuiObject): OnboardingController
 		end
 		previousOwned = count
 		ownsPlot = owns()
-		if dismissed then
+		if dismissed or not fits then
 			card.Visible = false
 			return
 		end
@@ -156,6 +161,64 @@ function Onboarding.mount(parent: GuiObject): OnboardingController
 		dismissed = true
 		card.Visible = false
 	end)
+
+	-- Keep the hint above Shop and Rebirth. A short window hides it instead of covering them.
+	local function place()
+		local topOffset = top
+		if statsCard ~= nil and statsCard:IsA("GuiObject") then
+			if statsCard.AbsoluteSize.Y > 1 and parent.AbsoluteSize.Y > 1 then
+				topOffset = statsCard.AbsolutePosition.Y
+					+ statsCard.AbsoluteSize.Y
+					+ HINT_GAP
+					- parent.AbsolutePosition.Y
+			else
+				topOffset = statsCard.Position.Y.Offset + statsCard.Size.Y.Offset + HINT_GAP
+			end
+		end
+		local nextFits = true
+		if parent.AbsoluteSize.Y > 1 then
+			local limit: number? = nil
+			local actions = parent:FindFirstChild("ActionBar")
+			if actions ~= nil and actions:IsA("GuiObject") and actions.AbsoluteSize.Y > 1 then
+				limit = actions.AbsolutePosition.Y
+			end
+			local banner = parent:FindFirstChild("NoticeBanner")
+			if banner ~= nil and banner:IsA("GuiObject") and banner.Visible and banner.AbsoluteSize.Y > 1 then
+				local bannerTop = banner.AbsolutePosition.Y
+				if limit == nil or bannerTop < limit then
+					limit = bannerTop
+				end
+			end
+			if limit ~= nil then
+				local cardBottom = parent.AbsolutePosition.Y + topOffset + HINT_HEIGHT
+				nextFits = cardBottom <= limit - CLEARANCE
+			end
+		end
+		card.Position = UDim2.fromOffset(Theme.Margin, topOffset)
+		fits = nextFits
+		if not fits then
+			card.Visible = false
+			return
+		end
+		render()
+	end
+
+	parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+	if statsCard ~= nil and statsCard:IsA("GuiObject") then
+		statsCard:GetPropertyChangedSignal("Size"):Connect(place)
+		statsCard:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+	end
+	local actions = parent:FindFirstChild("ActionBar")
+	if actions ~= nil and actions:IsA("GuiObject") then
+		actions:GetPropertyChangedSignal("AbsolutePosition"):Connect(place)
+		actions:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+	end
+	local banner = parent:FindFirstChild("NoticeBanner")
+	if banner ~= nil and banner:IsA("GuiObject") then
+		banner:GetPropertyChangedSignal("Visible"):Connect(place)
+		banner:GetPropertyChangedSignal("AbsolutePosition"):Connect(place)
+	end
+	task.defer(place)
 
 	return {
 		apply = function(stats: Theme.Stats)
