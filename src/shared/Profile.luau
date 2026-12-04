@@ -10,6 +10,9 @@ export type Data = {
 	cash: number,
 	rebirths: number,
 	owned: { string },
+	loginDay: number?,
+	streak: number?,
+	lastSeen: number?,
 }
 
 local function finite(value: number): boolean

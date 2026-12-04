@@ -156,3 +156,11 @@ second session = 1692.378 seconds = 28.21 minutes
 ```
 
 Income doubled and the cash gate quintupled, so the second rebirth is a full session of about 28 minutes, not another pass at the 69 second first gate.
+
+## Return bonuses
+
+These are not in the table above. A profile that already has cash, rebirths, and owned machines loads unchanged.
+
+The first join of a UTC day pays a streak bonus. Day 1 through 7 pay 100, 250, 500, 1,000, 2,000, 3,500, and 5,000, multiplied by `1 + rebirths`. A missed day starts the streak over at day 1. A brand-new profile receives the day-1 bonus of 100 on top of `startingCash`.
+
+Coming back after at least 60 seconds also pays offline cash: a quarter of the owned income per second, for at most 2 hours. That uses the saved machines, not time spent standing in the server.

@@ -18,6 +18,9 @@ export type LoadResult = {
 	cash: number?,
 	rebirths: number?,
 	owned: { string }?,
+	loginDay: number?,
+	streak: number?,
+	lastSeen: number?,
 }
 
 local Persistence = {}
@@ -28,6 +31,21 @@ local jobId = "studio"
 
 local function key(userId: number): string
 	return "u_" .. tostring(userId)
+end
+
+local function whole(value: any, maxValue: number): number?
+	if typeof(value) ~= "number" or value ~= value or value < 1 or value > maxValue then
+		return nil
+	end
+	return math.floor(value)
+end
+
+local function metaFrom(record: { [string]: any }): { loginDay: number?, streak: number?, lastSeen: number? }
+	return {
+		loginDay = whole(record.loginDay, 100_000),
+		streak = whole(record.streak, 10_000),
+		lastSeen = whole(record.lastSeen, 10_000_000_000),
+	}
 end
 
 local function unavailable(reason: string): LoadResult
@@ -98,18 +116,25 @@ local function attemptLoad(userId: number): LoadResult?
 				outcome = { status = "corrupt", locked = false, reason = "profile" }
 				return nil
 			end
+			local meta = metaFrom(record)
 			outcome = {
 				status = "loaded",
 				locked = true,
 				cash = cleaned.cash,
 				rebirths = cleaned.rebirths,
 				owned = cleaned.owned,
+				loginDay = meta.loginDay,
+				streak = meta.streak,
+				lastSeen = meta.lastSeen,
 			}
 			return {
 				v = 1,
 				cash = cleaned.cash,
 				rebirths = cleaned.rebirths,
 				owned = cleaned.owned,
+				loginDay = record.loginDay,
+				streak = record.streak,
+				lastSeen = record.lastSeen,
 				lock = jobId,
 				lockAt = now,
 			}
@@ -168,6 +193,9 @@ function Persistence.commit(userId: number, data: Profile.Data, clearLock: boole
 					cash = data.cash,
 					rebirths = data.rebirths,
 					owned = ownedCopy,
+					loginDay = data.loginDay,
+					streak = data.streak,
+					lastSeen = data.lastSeen,
 					lock = if clearLock then nil else jobId,
 					lockAt = if clearLock then nil else os.time(),
 				}
@@ -201,6 +229,9 @@ function Persistence.touch(userId: number): boolean
 				cash = old.cash,
 				rebirths = old.rebirths,
 				owned = old.owned,
+				loginDay = old.loginDay,
+				streak = old.streak,
+				lastSeen = os.time(),
 				lock = jobId,
 				lockAt = os.time(),
 			}
@@ -224,6 +255,9 @@ function Persistence.release(userId: number)
 				cash = old.cash,
 				rebirths = old.rebirths,
 				owned = old.owned,
+				loginDay = old.loginDay,
+				streak = old.streak,
+				lastSeen = os.time(),
 				lock = nil,
 				lockAt = nil,
 			}

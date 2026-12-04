@@ -5,6 +5,7 @@ local fs = require("@lune/fs")
 local Format = require("../src/shared/Format")
 local NextGoal = require("../src/shared/NextGoal")
 local Profile = require("../src/shared/Profile")
+local Retention = require("../src/shared/Retention")
 local Layout = require("../src/shared/Config/Layout")
 
 local failures = 0
@@ -267,10 +268,42 @@ local function nextGoalSpec()
 	check(NextGoal.pick(upgrades, { a = true, b = true, c = true }, 0) == nil, "no goal when the bay is complete")
 end
 
+local function retentionSpec()
+	local day = Retention.DaySeconds
+	local first = Retention.visit(day * 20 + 100, {}, 4, 0)
+	check(first.streak == 1 and first.loginReward == 100 and first.offlineCash == 0, "first login is day 1")
+	local same = Retention.visit(day * 20 + 500, {
+		loginDay = first.loginDay,
+		streak = first.streak,
+		lastSeen = day * 20 + 100,
+	}, 4, 0)
+	check(same.streak == 1 and same.loginReward == 0, "same day does not pay again")
+	check(same.offlineCash == math.floor(400 * 4 * 0.25), "offline pays a quarter of income")
+	local brief = Retention.visit(day * 20 + 130, {
+		loginDay = first.loginDay,
+		streak = 1,
+		lastSeen = day * 20 + 100,
+	}, 4, 0)
+	check(brief.offlineCash == 0, "under a minute away pays nothing")
+	local nextDay = Retention.visit(day * 21, { loginDay = first.loginDay, streak = 1 }, 0, 2)
+	check(nextDay.streak == 2 and nextDay.loginReward == 250 * 3, "next day continues the streak")
+	local skipped = Retention.visit(day * 23, { loginDay = first.loginDay, streak = 4 }, 0, 0)
+	check(skipped.streak == 1 and skipped.loginReward == 100, "a missed day resets the streak")
+	local capped = Retention.visit(day * 21, {
+		loginDay = day * 21 / day,
+		streak = 1,
+		lastSeen = 0,
+	}, 10, 0)
+	check(capped.offlineCash == math.floor(Retention.OfflineCapSeconds * 10 * 0.25), "offline is capped at two hours")
+	local oldProfile = Profile.sanitize({ cash = 40, rebirths = 1, owned = { "press" } }, { press = true })
+	check(oldProfile ~= nil and oldProfile.cash == 40 and oldProfile.rebirths == 1, "old profile still loads")
+end
+
 formatSpec()
 profileSpec()
 layoutSpec()
 nextGoalSpec()
+retentionSpec()
 
 if failures > 0 then
 	error(tostring(failures) .. " check(s) failed")
