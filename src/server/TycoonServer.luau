@@ -1,9 +1,74 @@
 --!strict
--- Server owner replaces this module. TycoonServer.start is the entry point.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Contract = require(ReplicatedStorage.Shared.Contract)
+local Catalog = require(script.Parent:WaitForChild("Catalog"))
+local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
+local PlotWorld = require(script.Parent:WaitForChild("PlotWorld"))
+local Remotes = require(script.Parent:WaitForChild("Remotes"))
+local Shop = require(script.Parent:WaitForChild("Shop"))
 
 local TycoonServer = {}
 
+local started = false
+
+local function onPlayerAdded(player: Player)
+	PlayerData.add(player)
+end
+
+local function onPlayerRemoving(player: Player)
+	local state = PlayerData.get(player)
+	if state ~= nil and state.plotIndex ~= nil then
+		PlotWorld.release(state.plotIndex)
+	end
+	PlotWorld.forgetPlayer(player)
+	PlayerData.remove(player)
+end
+
 function TycoonServer.start()
+	if started then
+		return
+	end
+	started = true
+
+	local economy = require(game:GetService("ReplicatedStorage").Shared.Config.Economy) :: Contract.EconomyConfig
+	Catalog.init(economy)
+
+	local remotes = Remotes.create(ReplicatedStorage)
+	PlayerData.init(remotes.snapshot)
+	Shop.init(remotes.purchaseResult)
+
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	Players.PlayerRemoving:Connect(onPlayerRemoving)
+	for _, player in Players:GetPlayers() do
+		onPlayerAdded(player)
+	end
+
+	remotes.requestPurchase.OnServerEvent:Connect(function(player: Player, upgradeId: any)
+		Shop.purchase(player, upgradeId)
+	end)
+	remotes.requestRebirth.OnServerEvent:Connect(function(player: Player)
+		Shop.rebirth(player)
+	end)
+
+	PlotWorld.build({
+		onClaim = Shop.claim,
+		onPurchase = Shop.purchase,
+		onCollected = PlayerData.addPartValue,
+		isOwned = function(player: Player, upgradeId: string): boolean
+			local state = PlayerData.get(player)
+			return state ~= nil and state.owned[upgradeId] == true
+		end,
+		beltSpeed = function(player: Player): number
+			local state = PlayerData.get(player)
+			if state == nil then
+				return PlayerData.defaultBeltSpeed()
+			end
+			return PlayerData.beltSpeed(state)
+		end,
+	})
 end
 
 return TycoonServer
