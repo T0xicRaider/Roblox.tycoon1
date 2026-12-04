@@ -1,51 +1,24 @@
 --!strict
+-- Six foundry bays, built from Layout. Buttons sit beside the machine they buy.
+-- Parts still spawn at the belt head so travel time stays on the economy curve.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 
 local Contract = require(game:GetService("ReplicatedStorage").Shared.Contract)
+local Layout = require(game:GetService("ReplicatedStorage").Shared.Config.Layout)
+local Palette = require(game:GetService("ReplicatedStorage").Shared.Config.Palette)
 local Catalog = require(script.Parent:WaitForChild("Catalog"))
+local Ambience = require(script.Parent:WaitForChild("Ambience"))
+local Machines = require(script.Parent:WaitForChild("Machines"))
+local Parts = require(script.Parent:WaitForChild("Parts"))
 
-local PLOT_WIDTH = 54
-local PLOT_GAP = 16
-local PAD_COLUMNS = 2
-local PAD_PITCH = 7.5
-local BELT_X = 15
-local BELT_HALF_WIDTH = 3
-local FLOOR_TOP = 1
-local PAD_HEIGHT = 0.7
-local PAD_CENTER_Y = FLOOR_TOP + PAD_HEIGHT / 2
-local BELT_HEIGHT = 1
-local BELT_TOP = FLOOR_TOP + BELT_HEIGHT
-local INGOT_SIZE = 1.3
-local INGOT_Y = BELT_TOP + INGOT_SIZE / 2 + 0.15
-local STRIPE_Y = BELT_TOP + 0.08
-local IDLE_BELT_SPEED = 3
+local IDLE_BELT_SPEED = 12
 local MAX_DROPS = 300
 local TOUCH_COOLDOWN = 0.5
+local INGOT_SIZE = 1.3
 local CASH_VALUE = "CashValue"
-
-local COLOR_FLOOR = Color3.fromRGB(58, 60, 64)
-local COLOR_FLOOR_ALT = Color3.fromRGB(70, 72, 76)
-local COLOR_WALL = Color3.fromRGB(40, 41, 44)
-local COLOR_METAL = Color3.fromRGB(88, 90, 96)
-local COLOR_DARK = Color3.fromRGB(28, 29, 32)
-local COLOR_RAIL = Color3.fromRGB(214, 168, 54)
-local COLOR_CLAIM = Color3.fromRGB(230, 154, 42)
-local COLOR_MOLTEN = Color3.fromRGB(255, 118, 46)
-local COLOR_COPPER = Color3.fromRGB(168, 104, 62)
-local COLOR_INACTIVE = Color3.fromRGB(46, 47, 51)
-local COLOR_OWNED = Color3.fromRGB(108, 158, 96)
-local COLOR_APRON = Color3.fromRGB(48, 49, 52)
-
-local PAD_COLOR: { [Contract.UpgradeKind]: Color3 } = {
-	dropper = Color3.fromRGB(184, 112, 64),
-	belt = Color3.fromRGB(196, 164, 72),
-	upgrader = Color3.fromRGB(70, 150, 162),
-	collector = Color3.fromRGB(78, 140, 104),
-	floor = Color3.fromRGB(128, 130, 136),
-}
 
 export type WorldHooks = {
 	onClaim: (player: Player, plotIndex: number) -> (),
@@ -53,26 +26,6 @@ export type WorldHooks = {
 	onCollected: (player: Player, cashValue: number) -> (),
 	isOwned: (player: Player, upgradeId: string) -> boolean,
 	beltSpeed: (player: Player) -> number,
-}
-
-type Gate = {
-	id: string,
-	z: number,
-	multiplier: number,
-}
-
-type Layout = {
-	depth: number,
-	beltStartZ: number,
-	collectorFrontZ: number,
-	collectorCenterZ: number,
-	gates: { Gate },
-	padSlot: { [string]: Vector3 },
-	dropperSlot: { [string]: Vector3 },
-	dropperLane: { [string]: number },
-	beltSlotZ: { [string]: number },
-	floorSlot: { [string]: Vector3 },
-	collectorSlot: { [string]: Vector3 },
 }
 
 type Drop = {
@@ -92,20 +45,26 @@ type Plot = {
 	model: Model,
 	claimPad: BasePart,
 	claimLabels: { TextLabel },
+	claimMotion: Machines.Motion?,
+	collector: BasePart,
+	collectorMotion: Machines.Motion?,
 	pads: { [string]: BasePart },
 	machines: { [string]: Model },
+	motions: { [string]: { Machines.Motion } },
+	dropMotion: { [string]: Machines.Motion },
+	ambient: { Machines.Motion },
 	machinesFolder: Folder,
 	dropsFolder: Folder,
 	drops: { Drop },
 	belt: BasePart,
-	collector: BasePart,
 	stripes: { BasePart },
 	dropperToken: { [string]: number },
 	tokenSerial: number,
-	layout: Layout,
+	layout: Layout.Result,
 }
 
 local plots: { Plot } = {}
+local slotById: { [string]: Layout.Slot } = {}
 local touchReady: { [BasePart]: { [Player]: number } } = {}
 local activeHooks: WorldHooks? = nil
 local built = false
@@ -145,38 +104,6 @@ local function playerFromHit(hit: BasePart): Player?
 	return nil
 end
 
-local function createPart(
-	name: string,
-	size: Vector3,
-	position: Vector3,
-	color: Color3,
-	material: Enum.Material,
-	parent: Instance
-): Part
-	local part = Instance.new("Part")
-	part.Name = name
-	part.Anchored = true
-	part.Locked = true
-	part.Size = size
-	part.Position = position
-	part.Color = color
-	part.Material = material
-	part.TopSurface = Enum.SurfaceType.Smooth
-	part.BottomSurface = Enum.SurfaceType.Smooth
-	part.CanCollide = true
-	part.CanTouch = false
-	part.Parent = parent
-	return part
-end
-
-local function markPurchased(part: BasePart, upgrade: Contract.UpgradeConfig, owner: Player?)
-	local attributes = Contract.Attributes
-	part:SetAttribute(attributes.UpgradeId, upgrade.id)
-	part:SetAttribute(attributes.OwnerUserId, if owner ~= nil then owner.UserId else 0)
-	part:SetAttribute(attributes.Cost, upgrade.cost)
-	part:SetAttribute(attributes.Owned, true)
-end
-
 local function kindOf(id: string): Contract.UpgradeKind
 	local upgrade = Catalog.get(id)
 	if upgrade == nil then
@@ -187,14 +114,14 @@ end
 
 local function stylePad(pad: BasePart, plotOwned: boolean, upgradeOwned: boolean)
 	if not plotOwned then
-		pad.Color = COLOR_INACTIVE
+		pad.Color = Palette.inactive
 		pad.Material = Enum.Material.SmoothPlastic
-		pad.Transparency = 0.4
+		pad.Transparency = 0.35
 		return
 	end
 	pad.Transparency = 0
 	if upgradeOwned then
-		pad.Color = COLOR_OWNED
+		pad.Color = Palette.owned
 		pad.Material = Enum.Material.DiamondPlate
 		return
 	end
@@ -203,13 +130,26 @@ local function stylePad(pad: BasePart, plotOwned: boolean, upgradeOwned: boolean
 	if typeof(id) == "string" then
 		kind = kindOf(id)
 	end
-	pad.Color = PAD_COLOR[kind]
+	pad.Color = Palette.pad[kind]
 	pad.Material = Enum.Material.Metal
 end
 
 local function setClaimText(plot: Plot, text: string)
 	for _, label in plot.claimLabels do
 		label.Text = text
+	end
+end
+
+local function styleClaim(plot: Plot)
+	local owned = plot.owner ~= nil
+	plot.claimPad.Color = if owned then Palette.claimOwned else Palette.claim
+	plot.claimPad.Material = Enum.Material.DiamondPlate
+	local motion = plot.claimMotion
+	if motion ~= nil then
+		motion.baseBrightness = if owned then 0.35 else 1.7
+		if motion.light ~= nil then
+			motion.light.Color = if owned then Palette.claimOwned else Palette.claim
+		end
 	end
 end
 
@@ -228,112 +168,13 @@ local function clearDrops(plot: Plot)
 	table.clear(plot.drops)
 end
 
-local function measure(upgrades: { Contract.UpgradeConfig }): Layout
-	local dropperCount = 0
-	local upgraderCount = 0
-	local beltCount = 0
-	for _, upgrade in ipairs(upgrades) do
-		if upgrade.kind == "dropper" then
-			dropperCount += 1
-		elseif upgrade.kind == "upgrader" then
-			upgraderCount += 1
-		elseif upgrade.kind == "belt" then
-			beltCount += 1
-		end
-	end
-
-	local padRows = math.max(1, math.ceil(math.max(#upgrades, 1) / PAD_COLUMNS))
-	local dropperRows = math.max(1, math.ceil(math.max(dropperCount, 1) / 3))
-	local head = 14 + dropperRows * 4.6
-	local beltRun = 28 + math.max(upgraderCount, 1) * 6
-	local padDepth = 26 + padRows * PAD_PITCH
-	local depth = math.max(96, padDepth, head + beltRun + 16)
-	local front = -depth / 2
-	local beltStartZ = front + head
-	local collectorCenterZ = depth / 2 - 10
-	local collectorFrontZ = collectorCenterZ - 3
-	if collectorFrontZ < beltStartZ + 16 then
-		collectorCenterZ = beltStartZ + 19
-		collectorFrontZ = collectorCenterZ - 3
-	end
-
-	local gates: { Gate } = {}
-	local upgraderIndex = 0
-	local spanStart = beltStartZ + 5
-	local spanEnd = collectorFrontZ - 5
-	if spanEnd < spanStart then
-		spanEnd = spanStart
-	end
-	local padSlot: { [string]: Vector3 } = {}
-	local dropperSlot: { [string]: Vector3 } = {}
-	local dropperLane: { [string]: number } = {}
-	local beltSlotZ: { [string]: number } = {}
-	local floorSlot: { [string]: Vector3 } = {}
-	local collectorSlot: { [string]: Vector3 } = {}
-	local lanes = { -1.15, 0, 1.15 }
-	local seenDroppers = 0
-	local seenBelts = 0
-	local seenFloors = 0
-	local seenCollectors = 0
-
-	for index, upgrade in ipairs(upgrades) do
-		local column = (index - 1) % PAD_COLUMNS
-		local row = math.floor((index - 1) / PAD_COLUMNS)
-		padSlot[upgrade.id] = Vector3.new(-17 + column * 8, PAD_CENTER_Y, front + 17 + row * PAD_PITCH)
-
-		if upgrade.kind == "dropper" then
-			seenDroppers += 1
-			local dropColumn = (seenDroppers - 1) % 3
-			local dropRow = math.floor((seenDroppers - 1) / 3)
-			dropperSlot[upgrade.id] = Vector3.new(5.5 + dropColumn * 3.5, FLOOR_TOP + 1.1, front + 12 + dropRow * 4.6)
-			local lane = lanes[dropColumn + 1]
-			dropperLane[upgrade.id] = if lane ~= nil then lane else 0
-		elseif upgrade.kind == "upgrader" then
-			upgraderIndex += 1
-			local alpha = upgraderIndex / (upgraderCount + 1)
-			local z = spanStart + (spanEnd - spanStart) * alpha
-			local multiplier = upgrade.valueMultiplier
-			if multiplier == nil or not finite(multiplier) then
-				multiplier = 1
-			end
-			table.insert(gates, { id = upgrade.id, z = z, multiplier = multiplier })
-		elseif upgrade.kind == "belt" then
-			seenBelts += 1
-			local alpha = seenBelts / (beltCount + 1)
-			beltSlotZ[upgrade.id] = beltStartZ + (collectorFrontZ - beltStartZ) * alpha
-		elseif upgrade.kind == "floor" then
-			seenFloors += 1
-			local floorColumn = (seenFloors - 1) % 2
-			local floorRow = math.floor((seenFloors - 1) / 2)
-			floorSlot[upgrade.id] = Vector3.new(22 + floorColumn * 0.2, FLOOR_TOP + 0.2, beltStartZ + 4 + floorRow * 7)
-		elseif upgrade.kind == "collector" then
-			seenCollectors += 1
-			collectorSlot[upgrade.id] = Vector3.new(22, FLOOR_TOP + 1.6, collectorCenterZ + (seenCollectors - 1) * 0.4)
-		end
-	end
-
-	return {
-		depth = depth,
-		beltStartZ = beltStartZ,
-		collectorFrontZ = collectorFrontZ,
-		collectorCenterZ = collectorCenterZ,
-		gates = gates,
-		padSlot = padSlot,
-		dropperSlot = dropperSlot,
-		dropperLane = dropperLane,
-		beltSlotZ = beltSlotZ,
-		floorSlot = floorSlot,
-		collectorSlot = collectorSlot,
-	}
-end
-
-local function addClaimLabel(pad: BasePart, face: Enum.NormalId): TextLabel
+local function addLabel(part: BasePart, face: Enum.NormalId, text: string, color: Color3, canvas: Vector2): TextLabel
 	local surface = Instance.new("SurfaceGui")
-	surface.Name = "ClaimGui"
+	surface.Name = "SignGui"
 	surface.Face = face
-	surface.CanvasSize = Vector2.new(280, 280)
+	surface.CanvasSize = canvas
 	surface.LightInfluence = 0
-	surface.Parent = pad
+	surface.Parent = part
 	local label = Instance.new("TextLabel")
 	label.Name = "Label"
 	label.BackgroundTransparency = 1
@@ -341,10 +182,82 @@ local function addClaimLabel(pad: BasePart, face: Enum.NormalId): TextLabel
 	label.Font = Enum.Font.GothamBold
 	label.TextScaled = true
 	label.TextWrapped = true
-	label.TextColor3 = Color3.fromRGB(28, 20, 12)
-	label.Text = ""
+	label.TextColor3 = color
+	label.Text = text
 	label.Parent = surface
 	return label
+end
+
+local function smoke(parent: BasePart)
+	local particles = Instance.new("ParticleEmitter")
+	particles.Name = "Haze"
+	particles.Rate = 5
+	particles.Lifetime = NumberRange.new(2.2, 3.4)
+	particles.Speed = NumberRange.new(1.2, 2.2)
+	particles.SpreadAngle = Vector2.new(14, 14)
+	particles.Rotation = NumberRange.new(0, 360)
+	particles.RotSpeed = NumberRange.new(-18, 18)
+	particles.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.6),
+		NumberSequenceKeypoint.new(1, 2.6),
+	})
+	particles.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.4),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	particles.Color = ColorSequence.new(Palette.smoke, Color3.fromRGB(130, 140, 160))
+	particles.LightEmission = 0.12
+	particles.LightInfluence = 0.35
+	particles.Parent = parent
+end
+
+local function sparks(parent: BasePart)
+	local particles = Instance.new("ParticleEmitter")
+	particles.Name = "Sparks"
+	particles.Rate = 7
+	particles.Lifetime = NumberRange.new(0.35, 0.75)
+	particles.Speed = NumberRange.new(1.2, 2.6)
+	particles.SpreadAngle = Vector2.new(18, 18)
+	particles.EmissionDirection = Enum.NormalId.Top
+	particles.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.35),
+		NumberSequenceKeypoint.new(1, 0.05),
+	})
+	particles.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	particles.Color = ColorSequence.new(Palette.molten, Palette.rail)
+	particles.LightEmission = 0.75
+	particles.LightInfluence = 0
+	particles.Parent = parent
+end
+
+local function lamp(parent: Instance, position: Vector3)
+	local pole = Parts.create({
+		name = "Lamp",
+		size = Vector3.new(0.55, 8, 0.55),
+		position = position + Vector3.new(0, 4, 0),
+		color = Palette.metal,
+		material = Enum.Material.Metal,
+		parent = parent,
+	})
+	local bulb = Parts.create({
+		name = "Bulb",
+		size = Vector3.new(1.3, 1.3, 1.3),
+		position = pole.Position + Vector3.new(0, 4.5, 0),
+		color = Palette.rail,
+		material = Enum.Material.Neon,
+		parent = parent,
+		canCollide = false,
+		shape = Enum.PartType.Ball,
+		castShadow = false,
+	})
+	local light = Instance.new("PointLight")
+	light.Color = Palette.rail
+	light.Range = 22
+	light.Brightness = 1.05
+	light.Parent = bulb
 end
 
 local function connectClaim(plot: Plot)
@@ -381,197 +294,6 @@ local function connectPad(plot: Plot, pad: BasePart, upgradeId: string)
 	end)
 end
 
-local function buildDropper(plot: Plot, upgrade: Contract.UpgradeConfig, slot: Vector3): Model
-	local model = Instance.new("Model")
-	model.Name = upgrade.id
-	local base = createPart(
-		"Dropper",
-		Vector3.new(3.2, 2.2, 3.2),
-		Vector3.new(plot.originX + slot.X, slot.Y, slot.Z),
-		COLOR_COPPER,
-		Enum.Material.CorrodedMetal,
-		model
-	)
-	markPurchased(base, upgrade, plot.owner)
-	CollectionService:AddTag(base, Contract.Tags.Dropper)
-	createPart(
-		"Furnace",
-		Vector3.new(2.3, 2.3, 2.3),
-		base.Position + Vector3.new(0, 2, 0),
-		COLOR_DARK,
-		Enum.Material.Metal,
-		model
-	)
-	local mouth = createPart(
-		"Mouth",
-		Vector3.new(1.2, 0.35, 1.2),
-		base.Position + Vector3.new(0, 3.2, 0),
-		COLOR_MOLTEN,
-		Enum.Material.Neon,
-		model
-	)
-	mouth.CanCollide = false
-	local chute = createPart(
-		"Chute",
-		Vector3.new(1.2, 0.35, 2.4),
-		base.Position + Vector3.new(0.2, 0.4, 2.2),
-		COLOR_METAL,
-		Enum.Material.Metal,
-		model
-	)
-	chute.CanCollide = false
-	local light = Instance.new("PointLight")
-	light.Color = COLOR_MOLTEN
-	light.Range = 10
-	light.Brightness = 1.1
-	light.Parent = mouth
-	model.PrimaryPart = base
-	model.Parent = plot.machinesFolder
-	return model
-end
-
-local function buildUpgrader(plot: Plot, upgrade: Contract.UpgradeConfig, z: number): Model
-	local model = Instance.new("Model")
-	model.Name = upgrade.id
-	local x = plot.originX + BELT_X
-	local left = createPart(
-		"Post",
-		Vector3.new(0.8, 4, 0.8),
-		Vector3.new(x - 3.6, FLOOR_TOP + 2, z),
-		COLOR_METAL,
-		Enum.Material.Metal,
-		model
-	)
-	createPart(
-		"Post",
-		Vector3.new(0.8, 4, 0.8),
-		Vector3.new(x + 3.6, FLOOR_TOP + 2, z),
-		COLOR_METAL,
-		Enum.Material.Metal,
-		model
-	)
-	local beam = createPart(
-		"Upgrader",
-		Vector3.new(8, 0.6, 0.9),
-		Vector3.new(x, FLOOR_TOP + 4.2, z),
-		PAD_COLOR.upgrader,
-		Enum.Material.Metal,
-		model
-	)
-	beam.CanCollide = false
-	markPurchased(beam, upgrade, plot.owner)
-	local coil = createPart(
-		"Coil",
-		Vector3.new(3.4, 0.35, 0.35),
-		Vector3.new(x, FLOOR_TOP + 3.6, z),
-		PAD_COLOR.upgrader,
-		Enum.Material.Neon,
-		model
-	)
-	coil.CanCollide = false
-	model.PrimaryPart = beam
-	model.Parent = plot.machinesFolder
-	left.Parent = model
-	return model
-end
-
-local function buildBeltUpgrade(plot: Plot, upgrade: Contract.UpgradeConfig, z: number): Model
-	local model = Instance.new("Model")
-	model.Name = upgrade.id
-	local roller = createPart(
-		"Belt",
-		Vector3.new(6.2, 1.05, 1.05),
-		Vector3.new(plot.originX + BELT_X, BELT_TOP + 0.45, z),
-		COLOR_DARK,
-		Enum.Material.Metal,
-		model
-	)
-	roller.Shape = Enum.PartType.Cylinder
-	roller.CanCollide = false
-	markPurchased(roller, upgrade, plot.owner)
-	CollectionService:AddTag(roller, Contract.Tags.Belt)
-	model.PrimaryPart = roller
-	model.Parent = plot.machinesFolder
-	return model
-end
-
-local function buildCollectorUpgrade(plot: Plot, upgrade: Contract.UpgradeConfig, slot: Vector3): Model
-	local model = Instance.new("Model")
-	model.Name = upgrade.id
-	local bin = createPart(
-		"Collector",
-		Vector3.new(3.4, 3.2, 3.4),
-		Vector3.new(plot.originX + slot.X, slot.Y, slot.Z),
-		PAD_COLOR.collector,
-		Enum.Material.DiamondPlate,
-		model
-	)
-	markPurchased(bin, upgrade, plot.owner)
-	CollectionService:AddTag(bin, Contract.Tags.Collector)
-	local glow = createPart(
-		"Glow",
-		Vector3.new(2.2, 0.4, 2.2),
-		bin.Position + Vector3.new(0, 1.4, 0),
-		COLOR_MOLTEN,
-		Enum.Material.Neon,
-		model
-	)
-	glow.CanCollide = false
-	model.PrimaryPart = bin
-	model.Parent = plot.machinesFolder
-	return model
-end
-
-local function buildFloorUpgrade(plot: Plot, upgrade: Contract.UpgradeConfig, slot: Vector3): Model
-	local model = Instance.new("Model")
-	model.Name = upgrade.id
-	local plate = createPart(
-		"Floor",
-		Vector3.new(5.5, 0.35, 5.5),
-		Vector3.new(plot.originX + slot.X, slot.Y, slot.Z),
-		COLOR_METAL,
-		Enum.Material.DiamondPlate,
-		model
-	)
-	markPurchased(plate, upgrade, plot.owner)
-	model.PrimaryPart = plate
-	model.Parent = plot.machinesFolder
-	return model
-end
-
-local function buildMachine(plot: Plot, upgrade: Contract.UpgradeConfig): Model?
-	local layout = plot.layout
-	if upgrade.kind == "dropper" then
-		local slot = layout.dropperSlot[upgrade.id]
-		if slot == nil then
-			return nil
-		end
-		return buildDropper(plot, upgrade, slot)
-	elseif upgrade.kind == "upgrader" then
-		for _, gate in layout.gates do
-			if gate.id == upgrade.id then
-				return buildUpgrader(plot, upgrade, gate.z)
-			end
-		end
-	elseif upgrade.kind == "belt" then
-		local z = layout.beltSlotZ[upgrade.id]
-		if z ~= nil then
-			return buildBeltUpgrade(plot, upgrade, z)
-		end
-	elseif upgrade.kind == "collector" then
-		local slot = layout.collectorSlot[upgrade.id]
-		if slot ~= nil then
-			return buildCollectorUpgrade(plot, upgrade, slot)
-		end
-	elseif upgrade.kind == "floor" then
-		local slot = layout.floorSlot[upgrade.id]
-		if slot ~= nil then
-			return buildFloorUpgrade(plot, upgrade, slot)
-		end
-	end
-	return nil
-end
-
 local function hashId(id: string): number
 	local hash = 0
 	for index = 1, #id do
@@ -586,34 +308,40 @@ local function createIngot(plot: Plot, upgrade: Contract.UpgradeConfig)
 	end
 	local perDrop = upgrade.cashPerDrop
 	local cashValue = if perDrop ~= nil and finite(perDrop) then perDrop else 0
-	local lane = plot.layout.dropperLane[upgrade.id] or 0
+	local slot = slotById[upgrade.id]
+	local lane = if slot ~= nil then slot.lane else 0
+	local zone = if slot ~= nil then slot.zone else 0
 	local stagger = (hashId(upgrade.id) % 5) * 0.16
-	local x = plot.originX + BELT_X + lane
-	local z = plot.layout.beltStartZ + 1.5 + stagger
-	local shade = (hashId(upgrade.id) % 3) * 14
-	local part = createPart(
-		"Ingot",
-		Vector3.new(INGOT_SIZE, INGOT_SIZE, INGOT_SIZE),
-		Vector3.new(x, INGOT_Y, z),
-		Color3.fromRGB(255, 108 + shade, 42),
-		Enum.Material.Neon,
-		plot.dropsFolder
-	)
-	part.CanCollide = false
-	part.CanTouch = false
-	part.CanQuery = false
-	part.CastShadow = false
+	local layout = plot.layout
+	local x = plot.originX + layout.beltX + lane
+	local z = layout.beltStartZ + 1.5 + stagger
+	local y = layout.floorTop + layout.beltHeight + INGOT_SIZE / 2 + 0.15
+	local part = Parts.create({
+		name = "Ingot",
+		size = Vector3.new(INGOT_SIZE, INGOT_SIZE, INGOT_SIZE),
+		position = Vector3.new(x, y, z),
+		color = Palette.zone(zone),
+		material = Enum.Material.Neon,
+		parent = plot.dropsFolder,
+		canCollide = false,
+		canTouch = false,
+		canQuery = false,
+		castShadow = false,
+	})
 	part:SetAttribute(CASH_VALUE, cashValue)
-	local drop: Drop = {
+	table.insert(plot.drops, {
 		part = part,
 		x = x,
-		y = INGOT_Y,
+		y = y,
 		z = z,
 		cashValue = cashValue,
 		born = os.clock(),
 		applied = {},
-	}
-	table.insert(plot.drops, drop)
+	})
+	local motion = plot.dropMotion[upgrade.id]
+	if motion ~= nil then
+		motion.flashUntil = os.clock() + 0.18
+	end
 end
 
 local function startDropper(plot: Plot, upgrade: Contract.UpgradeConfig)
@@ -628,10 +356,10 @@ local function startDropper(plot: Plot, upgrade: Contract.UpgradeConfig)
 	if interval == nil or not finite(interval) or interval <= 0 then
 		return
 	end
-	local waitTime = interval
 	plot.tokenSerial += 1
 	local token = plot.tokenSerial
 	plot.dropperToken[upgrade.id] = token
+	local waitTime = interval
 	task.spawn(function()
 		while plot.dropperToken[upgrade.id] == token and plot.owner == owner and owner.Parent ~= nil do
 			createIngot(plot, upgrade)
@@ -664,10 +392,12 @@ local function destroyMissingMachines(plot: Plot, owned: { [string]: boolean })
 	end
 	for _, id in remove do
 		local machine = plot.machines[id]
-		if machine ~= nil then
+		if machine then
 			machine:Destroy()
 		end
 		plot.machines[id] = nil
+		plot.motions[id] = nil
+		plot.dropMotion[id] = nil
 	end
 end
 
@@ -675,12 +405,24 @@ local function animateStripes(plot: Plot, distance: number)
 	local layout = plot.layout
 	local limit = layout.collectorFrontZ - 0.4
 	local restart = layout.beltStartZ + 0.8
+	local y = layout.floorTop + layout.beltHeight + 0.08
 	for _, stripe in plot.stripes do
 		local z = stripe.Position.Z + distance
 		if z > limit then
 			z = restart
 		end
-		stripe.Position = Vector3.new(plot.originX + BELT_X, STRIPE_Y, z)
+		stripe.Position = Vector3.new(plot.originX + layout.beltX, y, z)
+	end
+end
+
+local function stepMotions(plot: Plot, now: number)
+	for _, motion in plot.ambient do
+		Machines.step(motion, now)
+	end
+	for _, group in plot.motions do
+		for _, motion in group do
+			Machines.step(motion, now)
+		end
 	end
 end
 
@@ -693,10 +435,11 @@ local function advanceDrop(plot: Plot, drop: Drop, dt: number, speed: number, ow
 	drop.part.CFrame = CFrame.new(drop.x, drop.y, drop.z)
 
 	local hooks = activeHooks
-	for _, gate in plot.layout.gates do
+	local layout = plot.layout
+	for _, gate in layout.gates do
 		if previousZ < gate.z and drop.z >= gate.z and drop.applied[gate.id] ~= true then
 			drop.applied[gate.id] = true
-			if gate.z <= plot.layout.collectorFrontZ and hooks ~= nil and hooks.isOwned(owner, gate.id) then
+			if gate.z <= layout.collectorFrontZ and hooks ~= nil and hooks.isOwned(owner, gate.id) then
 				local value = drop.cashValue * gate.multiplier
 				if finite(value) then
 					drop.cashValue = value
@@ -706,34 +449,54 @@ local function advanceDrop(plot: Plot, drop: Drop, dt: number, speed: number, ow
 		end
 	end
 
-	local crossedCollector = previousZ < plot.layout.collectorFrontZ and drop.z >= plot.layout.collectorFrontZ
+	local crossedCollector = previousZ < layout.collectorFrontZ and drop.z >= layout.collectorFrontZ
 	if crossedCollector and plot.collector.Parent ~= nil then
 		return "pay"
 	end
-	if math.abs(drop.x - (plot.originX + BELT_X)) > BELT_HALF_WIDTH + 1.5 then
+	if math.abs(drop.x - (plot.originX + layout.beltX)) > layout.beltHalfWidth + 1.5 then
 		return "discard"
 	end
-	if drop.y < BELT_TOP - 2 or drop.z > plot.layout.collectorFrontZ + 8 or drop.z < plot.layout.beltStartZ - 12 then
+	local beltTop = layout.floorTop + layout.beltHeight
+	if drop.y < beltTop - 2 or drop.z > layout.collectorFrontZ + 8 or drop.z < layout.beltStartZ - 12 then
 		return "discard"
 	end
-	local travel = math.max(30, (plot.layout.collectorFrontZ - plot.layout.beltStartZ + 20) / speed * 3)
+	local travel = math.max(30, (layout.collectorFrontZ - layout.beltStartZ + 20) / speed * 3)
 	if os.clock() - drop.born >= travel then
 		return "discard"
 	end
 	return "keep"
 end
 
+local function authoredSpeed(owner: Player): number
+	local hooks = activeHooks
+	if hooks == nil then
+		return IDLE_BELT_SPEED
+	end
+	local authored = hooks.beltSpeed(owner)
+	if not finite(authored) or authored <= 0 then
+		return IDLE_BELT_SPEED
+	end
+	return authored
+end
+
 local function stepPlot(plot: Plot, dt: number, payouts: { [Player]: number })
 	local owner = plot.owner
+	local layout = plot.layout
 	local speed = IDLE_BELT_SPEED
-	local hooks = activeHooks
-	if owner ~= nil and hooks ~= nil then
-		speed = hooks.beltSpeed(owner)
+	if owner ~= nil then
+		local authored = authoredSpeed(owner)
+		local reference = layout.beltReferenceLength
+		if reference > 0 then
+			speed = authored * (layout.beltLength / reference)
+		else
+			speed = authored
+		end
 	end
 	if not finite(speed) or speed <= 0 then
 		speed = IDLE_BELT_SPEED
 	end
 	animateStripes(plot, speed * dt)
+	stepMotions(plot, os.clock())
 
 	if owner == nil then
 		if #plot.drops > 0 then
@@ -787,164 +550,267 @@ local function simulation()
 	end
 end
 
-local function createPlot(index: number, originX: number, layout: Layout, world: Folder)
+local function createPlot(index: number, originX: number, layout: Layout.Result, world: Folder)
 	local model = Instance.new("Model")
 	model.Name = string.format("Plot%d", index)
-	local floorColor = if index % 2 == 0 then COLOR_FLOOR_ALT else COLOR_FLOOR
-	local floor = createPart(
-		"Floor",
-		Vector3.new(PLOT_WIDTH, 1, layout.depth),
-		Vector3.new(originX, 0.5, 0),
-		floorColor,
-		Enum.Material.Concrete,
-		model
-	)
+	local floorColor = if index % 2 == 0 then Palette.floorAlt else Palette.floor
+	local floor = Parts.create({
+		name = "Floor",
+		size = Vector3.new(layout.plotWidth, 1, layout.plotDepth),
+		position = Vector3.new(originX, 0.5, 0),
+		color = floorColor,
+		material = Enum.Material.Concrete,
+		parent = model,
+	})
 	model.PrimaryPart = floor
 
-	local half = PLOT_WIDTH / 2
-	local front = -layout.depth / 2
-	local back = layout.depth / 2
-	local wallHeight = 5
-	local wallY = FLOOR_TOP + wallHeight / 2
-	createPart("WallLeft", Vector3.new(1, wallHeight, layout.depth), Vector3.new(originX - half, wallY, 0), COLOR_WALL, Enum.Material.Concrete, model)
-	createPart("WallRight", Vector3.new(1, wallHeight, layout.depth), Vector3.new(originX + half, wallY, 0), COLOR_WALL, Enum.Material.Concrete, model)
-	createPart("WallBack", Vector3.new(PLOT_WIDTH, wallHeight, 1), Vector3.new(originX, wallY, back), COLOR_WALL, Enum.Material.Concrete, model)
-	local sideWidth = half - 6
-	createPart(
-		"WallFrontLeft",
-		Vector3.new(sideWidth, wallHeight, 1),
-		Vector3.new(originX - half + sideWidth / 2, wallY, front),
-		COLOR_WALL,
-		Enum.Material.Concrete,
-		model
-	)
-	createPart(
-		"WallFrontRight",
-		Vector3.new(sideWidth, wallHeight, 1),
-		Vector3.new(originX + half - sideWidth / 2, wallY, front),
-		COLOR_WALL,
-		Enum.Material.Concrete,
-		model
-	)
-	local header = createPart(
-		"GateHeader",
-		Vector3.new(12, 0.8, 1),
-		Vector3.new(originX, FLOOR_TOP + 5.2, front),
-		COLOR_RAIL,
-		Enum.Material.Metal,
-		model
-	)
-	header.CanCollide = false
+	local half = layout.plotWidth / 2
+	local front = -layout.plotDepth / 2
+	local back = layout.plotDepth / 2
+	local wallHeight = 6
+	local wallY = layout.floorTop + wallHeight / 2
+	Parts.create({
+		name = "WallLeft",
+		size = Vector3.new(1, wallHeight, layout.plotDepth),
+		position = Vector3.new(originX - half, wallY, 0),
+		color = Palette.wall,
+		material = Enum.Material.Concrete,
+		parent = model,
+	})
+	Parts.create({
+		name = "WallRight",
+		size = Vector3.new(1, wallHeight, layout.plotDepth),
+		position = Vector3.new(originX + half, wallY, 0),
+		color = Palette.wall,
+		material = Enum.Material.Concrete,
+		parent = model,
+	})
+	Parts.create({
+		name = "WallBack",
+		size = Vector3.new(layout.plotWidth, wallHeight, 1),
+		position = Vector3.new(originX, wallY, back),
+		color = Palette.wall,
+		material = Enum.Material.Concrete,
+		parent = model,
+	})
+	local sideWidth = half - 8
+	Parts.create({
+		name = "WallFrontLeft",
+		size = Vector3.new(sideWidth, wallHeight, 1),
+		position = Vector3.new(originX - half + sideWidth / 2, wallY, front),
+		color = Palette.wall,
+		material = Enum.Material.Concrete,
+		parent = model,
+	})
+	Parts.create({
+		name = "WallFrontRight",
+		size = Vector3.new(sideWidth, wallHeight, 1),
+		position = Vector3.new(originX + half - sideWidth / 2, wallY, front),
+		color = Palette.wall,
+		material = Enum.Material.Concrete,
+		parent = model,
+	})
+	local header = Parts.create({
+		name = "GateHeader",
+		size = Vector3.new(16, 0.8, 1),
+		position = Vector3.new(originX, layout.floorTop + 6.4, front),
+		color = Palette.rail,
+		material = Enum.Material.Metal,
+		parent = model,
+		canCollide = false,
+	})
+	local bayName = string.format("BAY %d", index)
+	addLabel(header, Enum.NormalId.Front, bayName, Palette.sign, Vector2.new(480, 80))
+	addLabel(header, Enum.NormalId.Back, bayName, Palette.sign, Vector2.new(480, 80))
 
-	local claim = createPart(
-		"Claim",
-		Vector3.new(9, PAD_HEIGHT, 8),
-		Vector3.new(originX, PAD_CENTER_Y, front + 8),
-		COLOR_CLAIM,
-		Enum.Material.DiamondPlate,
-		model
-	)
-	claim.CanTouch = true
+	for _, zone in layout.zones do
+		local length = math.max(2, zone.z1 - zone.z0)
+		local z = (zone.z0 + zone.z1) / 2
+		local color = Palette.zone(zone.index)
+		for _, side in { -1, 1 } do
+			local x = originX + side * 38
+			Parts.create({
+				name = "Runner",
+				size = Vector3.new(7, 0.08, length),
+				position = Vector3.new(x, layout.floorTop + 0.05, z),
+				color = color,
+				material = Enum.Material.SmoothPlastic,
+				parent = model,
+				canCollide = false,
+				canTouch = false,
+				castShadow = false,
+			})
+			Parts.create({
+				name = "Inlay",
+				size = Vector3.new(1.05, 0.08, length),
+				position = Vector3.new(x, layout.floorTop + 0.09, z),
+				color = color,
+				material = Enum.Material.Neon,
+				parent = model,
+				canCollide = false,
+				canTouch = false,
+				castShadow = false,
+				transparency = 0.15,
+			})
+		end
+	end
+
+	local claim = Parts.create({
+		name = "Claim",
+		size = Vector3.new(layout.claimSizeX, layout.padHeight, layout.claimSizeZ),
+		position = Vector3.new(originX + layout.claimX, layout.floorTop + layout.padHeight / 2, layout.claimZ),
+		color = Palette.claim,
+		material = Enum.Material.DiamondPlate,
+		parent = model,
+		canTouch = true,
+	})
 	CollectionService:AddTag(claim, Contract.Tags.Claim)
-	local stripeA = createPart(
-		"Hazard",
-		Vector3.new(7.2, 0.12, 1.1),
-		claim.Position + Vector3.new(0, 0.4, -1.6),
-		COLOR_DARK,
-		Enum.Material.SmoothPlastic,
-		model
-	)
-	stripeA.CanCollide = false
-	local stripeB = createPart(
-		"Hazard",
-		Vector3.new(7.2, 0.12, 1.1),
-		claim.Position + Vector3.new(0, 0.4, 1.6),
-		COLOR_DARK,
-		Enum.Material.SmoothPlastic,
-		model
-	)
-	stripeB.CanCollide = false
+	for _, offset in { -1.6, 1.6 } do
+		Parts.create({
+			name = "Hazard",
+			size = Vector3.new(7.4, 0.1, 0.9),
+			position = claim.Position + Vector3.new(0, 0.4, offset),
+			color = Palette.dark,
+			material = Enum.Material.SmoothPlastic,
+			parent = model,
+			canCollide = false,
+			canTouch = false,
+		})
+	end
+	local claimLight = Instance.new("PointLight")
+	claimLight.Color = Palette.claim
+	claimLight.Range = 16
+	claimLight.Brightness = 1.7
+	claimLight.Parent = claim
+	local claimMotion: Machines.Motion = {
+		kind = "pulse",
+		part = nil,
+		light = claimLight,
+		position = nil,
+		base = nil,
+		rate = 2,
+		amplitude = 0,
+		baseBrightness = 1.7,
+		flashUntil = nil,
+	}
+
+	for _, point in layout.guide do
+		Parts.create({
+			name = "Guide",
+			size = Vector3.new(2.4, 0.08, 2.4),
+			position = Vector3.new(originX + point.x, layout.floorTop + 0.08, point.z),
+			color = Palette.rail,
+			material = Enum.Material.Neon,
+			parent = model,
+			canCollide = false,
+			canTouch = false,
+			castShadow = false,
+			transparency = 0.2,
+		})
+	end
 
 	local beltLength = math.max(layout.collectorFrontZ - layout.beltStartZ, 4)
 	local beltCenterZ = (layout.beltStartZ + layout.collectorFrontZ) / 2
-	local belt = createPart(
-		"Belt",
-		Vector3.new(BELT_HALF_WIDTH * 2, BELT_HEIGHT, beltLength),
-		Vector3.new(originX + BELT_X, FLOOR_TOP + BELT_HEIGHT / 2, beltCenterZ),
-		COLOR_DARK,
-		Enum.Material.DiamondPlate,
-		model
-	)
+	local belt = Parts.create({
+		name = "Belt",
+		size = Vector3.new(layout.beltHalfWidth * 2, layout.beltHeight, beltLength),
+		position = Vector3.new(originX + layout.beltX, layout.floorTop + layout.beltHeight / 2, beltCenterZ),
+		color = Palette.belt,
+		material = Enum.Material.DiamondPlate,
+		parent = model,
+	})
 	CollectionService:AddTag(belt, Contract.Tags.Belt)
-	local railY = BELT_TOP + 0.15
+	local railY = layout.floorTop + layout.beltHeight + 0.2
 	for _, side in { -1, 1 } do
-		local rail = createPart(
-			"Rail",
-			Vector3.new(0.35, 0.4, beltLength),
-			Vector3.new(originX + BELT_X + side * (BELT_HALF_WIDTH + 0.15), railY, beltCenterZ),
-			COLOR_RAIL,
-			Enum.Material.Metal,
-			model
-		)
+		local rail = Parts.create({
+			name = "Rail",
+			size = Vector3.new(0.35, 0.45, beltLength),
+			position = Vector3.new(originX + layout.beltX + side * (layout.beltHalfWidth + 0.2), railY, beltCenterZ),
+			color = Palette.rail,
+			material = Enum.Material.Metal,
+			parent = model,
+			canCollide = false,
+		})
 		rail.CanCollide = false
 	end
 
 	local stripes: { BasePart } = {}
 	local span = math.max(layout.collectorFrontZ - layout.beltStartZ, 4)
-	local stripeCount = math.clamp(math.floor(span / 7), 3, 16)
+	local stripeCount = math.clamp(math.floor(span / 7), 4, 28)
+	local stripeY = layout.floorTop + layout.beltHeight + 0.08
 	for stripeIndex = 1, stripeCount do
 		local z = layout.beltStartZ + (stripeIndex - 0.5) * (span / stripeCount)
-		local stripe = createPart(
-			"Slat",
-			Vector3.new(4.4, 0.1, 1.3),
-			Vector3.new(originX + BELT_X, STRIPE_Y, z),
-			Color3.fromRGB(70, 72, 78),
-			Enum.Material.Metal,
-			model
-		)
-		stripe.CanCollide = false
-		stripe.CastShadow = false
+		local stripe = Parts.create({
+			name = "Slat",
+			size = Vector3.new(layout.beltHalfWidth * 2 - 1.2, 0.08, 1.15),
+			position = Vector3.new(originX + layout.beltX, stripeY, z),
+			color = if stripeIndex % 2 == 0 then Palette.slat else Palette.rail,
+			material = Enum.Material.Neon,
+			parent = model,
+			canCollide = false,
+			canTouch = false,
+			castShadow = false,
+		})
 		table.insert(stripes, stripe)
 	end
 
-	local collector = createPart(
-		"Collector",
-		Vector3.new(8, 5, 6),
-		Vector3.new(originX + BELT_X, FLOOR_TOP + 2.5, layout.collectorCenterZ),
-		Color3.fromRGB(54, 78, 70),
-		Enum.Material.DiamondPlate,
-		model
-	)
+	local collector = Parts.create({
+		name = "Collector",
+		size = Vector3.new(9, 5.4, 7),
+		position = Vector3.new(originX + layout.beltX, layout.floorTop + 2.7, layout.collectorCenterZ),
+		color = Palette.collector,
+		material = Enum.Material.DiamondPlate,
+		parent = model,
+	})
 	CollectionService:AddTag(collector, Contract.Tags.Collector)
-	local crucible = createPart(
-		"Crucible",
-		Vector3.new(5.4, 0.8, 3.6),
-		collector.Position + Vector3.new(0, 0.6, 0),
-		COLOR_MOLTEN,
-		Enum.Material.Neon,
-		model
-	)
-	crucible.CanCollide = false
-	local glow = Instance.new("PointLight")
-	glow.Color = COLOR_MOLTEN
-	glow.Range = 16
-	glow.Brightness = 1.4
-	glow.Parent = crucible
+	local crucible = Parts.create({
+		name = "Crucible",
+		size = Vector3.new(6.2, 0.7, 4.2),
+		position = collector.Position + Vector3.new(0, 0.8, 0),
+		color = Palette.molten,
+		material = Enum.Material.Neon,
+		parent = model,
+		canCollide = false,
+	})
+	sparks(crucible)
+	local collectorLight = Instance.new("PointLight")
+	collectorLight.Color = Palette.molten
+	collectorLight.Range = 20
+	collectorLight.Brightness = 1.3
+	collectorLight.Parent = crucible
+	local collectorMotion: Machines.Motion = {
+		kind = "pulse",
+		part = nil,
+		light = collectorLight,
+		position = nil,
+		base = nil,
+		rate = 1.8,
+		amplitude = 0,
+		baseBrightness = 1.3,
+		flashUntil = nil,
+	}
+	Parts.create({
+		name = "PayApron",
+		size = Vector3.new(52, 0.08, 18),
+		position = Vector3.new(originX + 12, layout.floorTop + 0.08, layout.collectorCenterZ),
+		color = Palette.collector,
+		material = Enum.Material.SmoothPlastic,
+		parent = model,
+		canCollide = false,
+		canTouch = false,
+		castShadow = false,
+		transparency = 0.12,
+	})
 
-	local stack = createPart(
-		"Stack",
-		Vector3.new(3, 12, 3),
-		Vector3.new(originX - half + 4, FLOOR_TOP + 6, back - 4),
-		COLOR_METAL,
-		Enum.Material.CorrodedMetal,
-		model
-	)
-	local smoke = Instance.new("Smoke")
-	smoke.Color = Color3.fromRGB(90, 90, 92)
-	smoke.Opacity = 0.16
-	smoke.RiseVelocity = 2.5
-	smoke.Size = 1.5
-	smoke.Parent = stack
+	local stack = Parts.create({
+		name = "Stack",
+		size = Vector3.new(3.2, 14, 3.2),
+		position = Vector3.new(originX - half + 5, layout.floorTop + 7, back - 5),
+		color = Palette.metal,
+		material = Enum.Material.CorrodedMetal,
+		parent = model,
+	})
+	smoke(stack)
 
 	local machinesFolder = Instance.new("Folder")
 	machinesFolder.Name = "Machines"
@@ -955,19 +821,19 @@ local function createPlot(index: number, originX: number, layout: Layout, world:
 
 	local pads: { [string]: BasePart } = {}
 	local attributes = Contract.Attributes
-	for _, upgrade in ipairs(Catalog.list()) do
-		local slot = layout.padSlot[upgrade.id]
-		if slot ~= nil then
-			local pad = createPart(
-				upgrade.id,
-				Vector3.new(6, PAD_HEIGHT, 6),
-				Vector3.new(originX + slot.X, slot.Y, slot.Z),
-				COLOR_INACTIVE,
-				Enum.Material.SmoothPlastic,
-				model
-			)
-			pad.Transparency = 0.4
-			pad.CanTouch = false
+	for _, slot in layout.slots do
+		local upgrade = Catalog.get(slot.id)
+		if upgrade ~= nil then
+			local pad = Parts.create({
+				name = slot.id,
+				size = Vector3.new(layout.padSize, layout.padHeight, layout.padSize),
+				position = Vector3.new(originX + slot.padX, slot.padY, slot.padZ),
+				color = Palette.inactive,
+				material = Enum.Material.SmoothPlastic,
+				parent = model,
+				canTouch = false,
+				transparency = 0.35,
+			})
 			pad:SetAttribute(attributes.UpgradeId, upgrade.id)
 			pad:SetAttribute(attributes.OwnerUserId, 0)
 			pad:SetAttribute(attributes.Cost, upgrade.cost)
@@ -984,16 +850,21 @@ local function createPlot(index: number, originX: number, layout: Layout, world:
 		model = model,
 		claimPad = claim,
 		claimLabels = {
-			addClaimLabel(claim, Enum.NormalId.Top),
-			addClaimLabel(claim, Enum.NormalId.Front),
+			addLabel(claim, Enum.NormalId.Top, "", Color3.fromRGB(28, 20, 12), Vector2.new(280, 220)),
+			addLabel(claim, Enum.NormalId.Front, "", Color3.fromRGB(28, 20, 12), Vector2.new(280, 220)),
 		},
+		claimMotion = claimMotion,
+		collector = collector,
+		collectorMotion = collectorMotion,
 		pads = pads,
 		machines = {},
+		motions = {},
+		dropMotion = {},
+		ambient = { claimMotion, collectorMotion },
 		machinesFolder = machinesFolder,
 		dropsFolder = dropsFolder,
 		drops = {},
 		belt = belt,
-		collector = collector,
 		stripes = stripes,
 		dropperToken = {},
 		tokenSerial = 0,
@@ -1001,6 +872,7 @@ local function createPlot(index: number, originX: number, layout: Layout, world:
 	}
 	setClaimText(plot, string.format("CLAIM\n%d", index))
 	setLineOwner(plot, 0)
+	styleClaim(plot)
 	CollectionService:AddTag(model, Contract.Tags.Plot)
 	plots[index] = plot
 	connectClaim(plot)
@@ -1010,56 +882,92 @@ local function createPlot(index: number, originX: number, layout: Layout, world:
 	model.Parent = world
 end
 
-local function createYard(layout: Layout, world: Folder, totalWidth: number)
-	local front = -layout.depth / 2
-	local apron = createPart(
-		"Apron",
-		Vector3.new(totalWidth + 24, 0.4, 40),
-		Vector3.new(0, 0.2, front - 22),
-		COLOR_APRON,
-		Enum.Material.Concrete,
-		world
-	)
-	apron.Name = "Apron"
+local function createYard(layout: Layout.Result, world: Folder, origins: { number })
+	local front = -layout.plotDepth / 2
+	local count = #origins
+	local stride = layout.plotWidth + layout.plotGap
+	local total = if count > 0 then stride * count - layout.plotGap else layout.plotWidth
+	local stripLength = 28
+	for _, originX in origins do
+		Parts.create({
+			name = "Approach",
+			size = Vector3.new(16, 1, stripLength),
+			position = Vector3.new(originX, 0.5, front - stripLength / 2),
+			color = Palette.path,
+			material = Enum.Material.Concrete,
+			parent = world,
+		})
+		lamp(world, Vector3.new(originX - 14, 0, front - 8))
+		lamp(world, Vector3.new(originX + 14, 0, front - 8))
+	end
 
-	local spawn = Instance.new("SpawnLocation")
-	spawn.Name = "FoundrySpawn"
-	spawn.Size = Vector3.new(16, 0.6, 16)
-	spawn.CFrame = CFrame.new(0, 0.7, front - 30) * CFrame.Angles(0, math.pi, 0)
-	spawn.Anchored = true
-	spawn.Neutral = true
-	spawn.Duration = 0
-	spawn.AllowTeamChangeOnTouch = false
-	spawn.Material = Enum.Material.DiamondPlate
-	spawn.Color = Color3.fromRGB(72, 74, 78)
-	spawn.TopSurface = Enum.SurfaceType.Smooth
-	spawn.BottomSurface = Enum.SurfaceType.Smooth
-	spawn.Parent = world
+	local plazaDepth = 72
+	local plaza = Parts.create({
+		name = "Plaza",
+		size = Vector3.new(total + 80, 1, plazaDepth),
+		position = Vector3.new(0, 0.5, front - 28 - plazaDepth / 2),
+		color = Palette.plaza,
+		material = Enum.Material.Concrete,
+		parent = world,
+	})
+	local plazaZ = plaza.Position.Z
+	for _, x in { -30, 0, 30 } do
+		local spawn = Instance.new("SpawnLocation")
+		spawn.Name = "FoundrySpawn"
+		spawn.Size = Vector3.new(12, 0.6, 12)
+		spawn.CFrame = CFrame.new(x, 1.3, plazaZ) * CFrame.Angles(0, math.pi, 0)
+		spawn.Anchored = true
+		spawn.Neutral = true
+		spawn.Duration = 0
+		spawn.AllowTeamChangeOnTouch = false
+		spawn.Material = Enum.Material.DiamondPlate
+		spawn.Color = Palette.metal
+		spawn.TopSurface = Enum.SurfaceType.Smooth
+		spawn.BottomSurface = Enum.SurfaceType.Smooth
+		spawn.Parent = world
+	end
 
-	local sign = createPart("Sign", Vector3.new(24, 6, 1), Vector3.new(0, 12, front - 16), COLOR_DARK, Enum.Material.Metal, world)
+	local sign = Parts.create({
+		name = "Sign",
+		size = Vector3.new(28, 7, 1),
+		position = Vector3.new(0, 9, plazaZ - plazaDepth / 2 + 8),
+		color = Palette.dark,
+		material = Enum.Material.Metal,
+		parent = world,
+		canCollide = false,
+	})
 	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
 		local surface = Instance.new("SurfaceGui")
 		surface.Name = "SignGui"
 		surface.Face = face
-		surface.CanvasSize = Vector2.new(640, 180)
+		surface.CanvasSize = Vector2.new(700, 200)
 		surface.LightInfluence = 0
 		surface.Parent = sign
-		local label = Instance.new("TextLabel")
-		label.BackgroundTransparency = 1
-		label.Size = UDim2.fromScale(1, 1)
-		label.Font = Enum.Font.GothamBold
-		label.TextScaled = true
-		label.TextColor3 = COLOR_RAIL
-		label.Text = string.format("%s\nClaim a bay", string.upper(Contract.Theme))
-		label.Parent = surface
+		local title = Instance.new("TextLabel")
+		title.BackgroundTransparency = 1
+		title.Size = UDim2.fromScale(1, 0.62)
+		title.Font = Enum.Font.GothamBold
+		title.TextScaled = true
+		title.TextColor3 = Palette.sign
+		title.Text = string.upper(Contract.Theme)
+		title.Parent = surface
+		local subtitle = Instance.new("TextLabel")
+		subtitle.BackgroundTransparency = 1
+		subtitle.Position = UDim2.fromScale(0, 0.58)
+		subtitle.Size = UDim2.fromScale(1, 0.36)
+		subtitle.Font = Enum.Font.Gotham
+		subtitle.TextScaled = true
+		subtitle.TextColor3 = Palette.rail
+		subtitle.Text = "Claim a gold bay"
+		subtitle.Parent = surface
 	end
-end
 
-local function tintBaseplate()
-	local baseplate = Workspace:FindFirstChild("Baseplate")
-	if baseplate ~= nil and baseplate:IsA("BasePart") then
-		baseplate.Color = Color3.fromRGB(36, 37, 40)
-		baseplate.Material = Enum.Material.Concrete
+	local lampZ = plazaZ + plazaDepth / 2 - 8
+	local edge = total / 2 + 10
+	local x = -edge
+	while x <= edge do
+		lamp(world, Vector3.new(x, 0, lampZ))
+		x += 140
 	end
 end
 
@@ -1069,20 +977,28 @@ function PlotWorld.build(hooks: WorldHooks)
 	end
 	built = true
 	activeHooks = hooks
-	local layout = measure(Catalog.list())
+	local layout = Layout.compute(Catalog.list())
+	table.clear(slotById)
+	for _, slot in layout.slots do
+		slotById[slot.id] = slot
+	end
+
 	local world = Instance.new("Folder")
 	world.Name = Contract.Theme
 	world.Parent = Workspace
-	tintBaseplate()
+	Ambience.apply(Layout.baseplateSize(Contract.PlotCount, layout))
 
 	local count = Contract.PlotCount
-	local stride = PLOT_WIDTH + PLOT_GAP
-	local total = stride * count - PLOT_GAP
-	local firstCenter = -total / 2 + PLOT_WIDTH / 2
+	local stride = layout.plotWidth + layout.plotGap
+	local total = stride * count - layout.plotGap
+	local firstCenter = -total / 2 + layout.plotWidth / 2
+	local origins: { number } = {}
 	for index = 1, count do
-		createPlot(index, firstCenter + (index - 1) * stride, layout, world)
+		local originX = firstCenter + (index - 1) * stride
+		origins[index] = originX
+		createPlot(index, originX, layout, world)
 	end
-	createYard(layout, world, math.max(total, PLOT_WIDTH))
+	createYard(layout, world, origins)
 	task.spawn(simulation)
 end
 
@@ -1094,8 +1010,10 @@ function PlotWorld.assign(index: number, player: Player): CFrame?
 	plot.owner = player
 	setLineOwner(plot, player.UserId)
 	setClaimText(plot, string.format("OWNED\n%d", plot.index))
-	local stand = Vector3.new(plot.originX, 4, -plot.layout.depth / 2 - 10)
-	local focus = Vector3.new(plot.originX, 3, 0)
+	styleClaim(plot)
+	local layout = plot.layout
+	local stand = Vector3.new(plot.originX + layout.arrivalX, 4, layout.arrivalZ)
+	local focus = Vector3.new(plot.originX + layout.lookX, 3, layout.lookZ)
 	return CFrame.lookAt(stand, focus)
 end
 
@@ -1122,11 +1040,13 @@ function PlotWorld.release(index: number)
 	end
 	for _, id in remove do
 		local machine = plot.machines[id]
-		if machine ~= nil then
+		if machine then
 			machine:Destroy()
 		end
 		plot.machines[id] = nil
 	end
+	table.clear(plot.motions)
+	table.clear(plot.dropMotion)
 	local attributes = Contract.Attributes
 	for _, pad in plot.pads do
 		pad:SetAttribute(attributes.OwnerUserId, 0)
@@ -1134,8 +1054,13 @@ function PlotWorld.release(index: number)
 		pad.CanTouch = false
 		stylePad(pad, false, false)
 	end
+	if plot.collectorMotion ~= nil then
+		plot.collectorMotion.baseBrightness = 1.3
+	end
+	plot.collector.Color = Palette.collector
 	setLineOwner(plot, 0)
 	setClaimText(plot, string.format("CLAIM\n%d", plot.index))
+	styleClaim(plot)
 end
 
 function PlotWorld.sync(index: number, owned: { [string]: boolean })
@@ -1148,25 +1073,102 @@ function PlotWorld.sync(index: number, owned: { [string]: boolean })
 	local plotOwned = plot.owner ~= nil
 	local userId = if plot.owner ~= nil then plot.owner.UserId else 0
 	local attributes = Contract.Attributes
+	local ownsCollector = false
 	for _, upgrade in ipairs(Catalog.list()) do
 		local pad = plot.pads[upgrade.id]
-		if pad ~= nil then
+		if pad then
 			local isOwned = owned[upgrade.id] == true
 			pad:SetAttribute(attributes.OwnerUserId, userId)
 			pad:SetAttribute(attributes.Owned, isOwned)
 			pad.CanTouch = plotOwned
 			stylePad(pad, plotOwned, isOwned)
 		end
-		if owned[upgrade.id] == true and plot.machines[upgrade.id] == nil then
-			local machine = buildMachine(plot, upgrade)
-			if machine ~= nil then
-				plot.machines[upgrade.id] = machine
-			end
-			if upgrade.kind == "dropper" then
-				startDropper(plot, upgrade)
+		if owned[upgrade.id] == true and upgrade.kind == "collector" then
+			ownsCollector = true
+		end
+		if owned[upgrade.id] == true and not plot.machines[upgrade.id] then
+			local slot = slotById[upgrade.id]
+			if slot ~= nil then
+				local builtMachine = Machines.build(plot.originX, slot, upgrade, plot.owner, plot.machinesFolder)
+				if builtMachine ~= nil then
+					plot.machines[upgrade.id] = builtMachine.model
+					plot.motions[upgrade.id] = builtMachine.motions
+					if upgrade.kind == "dropper" then
+						for _, motion in builtMachine.motions do
+							if motion.kind == "pulse" and motion.light ~= nil and motion.light.Parent ~= nil then
+								local mouth = motion.light.Parent
+								if mouth:IsA("BasePart") and mouth.Name == "Mouth" then
+									plot.dropMotion[upgrade.id] = motion
+								end
+							end
+						end
+						startDropper(plot, upgrade)
+					end
+				end
 			end
 		end
 	end
+	plot.collector.Color = if ownsCollector then Color3.fromRGB(78, 214, 164) else Palette.collector
+	if plot.collectorMotion ~= nil then
+		plot.collectorMotion.baseBrightness = if ownsCollector then 2.1 else 1.3
+	end
+end
+
+function PlotWorld.celebrate(index: number, upgradeId: string)
+	local plot = plots[index]
+	if plot == nil then
+		return
+	end
+	local pad = plot.pads[upgradeId]
+	if not pad then
+		return
+	end
+	local slot = slotById[upgradeId]
+	local color = if slot ~= nil then Palette.zone(slot.zone) else Palette.rail
+	task.spawn(function()
+		local bits: { { part: Part, velocity: Vector3 } } = {}
+		local origin = pad.Position + Vector3.new(0, 1.3, 0)
+		for bitIndex = 1, 7 do
+			local angle = (bitIndex / 7) * math.pi * 2
+			local part = Parts.create({
+				name = "Spark",
+				size = Vector3.new(0.45, 0.45, 0.45),
+				position = origin,
+				color = color,
+				material = Enum.Material.Neon,
+				parent = plot.dropsFolder,
+				canCollide = false,
+				canTouch = false,
+				canQuery = false,
+				castShadow = false,
+			})
+			table.insert(bits, {
+				part = part,
+				velocity = Vector3.new(math.cos(angle) * 8, 10, math.sin(angle) * 8),
+			})
+		end
+		local elapsed = 0
+		while elapsed < 0.55 do
+			local dt = task.wait()
+			if dt ~= dt or dt <= 0 then
+				continue
+			end
+			if dt > 0.1 then
+				dt = 0.1
+			end
+			elapsed += dt
+			for _, bit in bits do
+				if bit.part.Parent ~= nil then
+					bit.velocity += Vector3.new(0, -28 * dt, 0)
+					bit.part.Position += bit.velocity * dt
+					bit.part.Transparency = math.clamp(elapsed / 0.55, 0, 1)
+				end
+			end
+		end
+		for _, bit in bits do
+			bit.part:Destroy()
+		end
+	end)
 end
 
 function PlotWorld.forgetPlayer(player: Player)

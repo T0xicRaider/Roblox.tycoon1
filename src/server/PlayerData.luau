@@ -1,26 +1,40 @@
 --!strict
 
+local Players = game:GetService("Players")
+
 local Contract = require(game:GetService("ReplicatedStorage").Shared.Contract)
+local Profile = require(game:GetService("ReplicatedStorage").Shared.Profile)
 
 local Catalog = require(script.Parent:WaitForChild("Catalog"))
+local Persistence = require(script.Parent:WaitForChild("Persistence"))
 
 export type PlayerState = {
 	cash: number,
 	rebirths: number,
 	owned: { [string]: boolean },
 	plotIndex: number?,
-	cashValue: NumberValue,
-	rebirthsValue: NumberValue,
+	pendingPlot: number?,
+	cashValue: NumberValue?,
+	rebirthsValue: NumberValue?,
 	lastSnapshotAt: number,
 	snapshotVersion: number,
 	snapshotQueued: boolean,
+	ready: boolean,
+	saveEnabled: boolean,
+	dirty: boolean,
+	revision: number,
+	saveInFlight: boolean,
 }
 
 local SNAPSHOT_INTERVAL = 0.25
-local DEFAULT_BELT_SPEED = 16
+-- Floor so a slower belt upgrade cannot reduce the speed the line already had.
+local BASE_BELT_SPEED = 16
+local AUTOSAVE_INTERVAL = 60
 
 local states: { [Player]: PlayerState } = {}
 local snapshotEvent: RemoteEvent? = nil
+local onReady: ((player: Player) -> ())? = nil
+local inited = false
 
 local PlayerData = {}
 
@@ -117,14 +131,41 @@ local function capture(state: PlayerState): Contract.TycoonSnapshot
 	}
 end
 
+local function ownedList(state: PlayerState): { string }
+	local list: { string } = {}
+	for id, isOwned in state.owned do
+		if isOwned then
+			table.insert(list, id)
+		end
+	end
+	table.sort(list)
+	return list
+end
+
+local function clampCash(value: number): number
+	if not finite(value) or value < 0 then
+		return 0
+	end
+	if value > Profile.MaxCash then
+		return Profile.MaxCash
+	end
+	return value
+end
+
 local function mirror(player: Player, state: PlayerState)
 	local attributes = Contract.Attributes
 	player:SetAttribute(attributes.Cash, state.cash)
 	player:SetAttribute(attributes.Rebirths, state.rebirths)
 	player:SetAttribute(attributes.Multiplier, multiplierOf(state))
 	player:SetAttribute(attributes.IncomePerSecond, incomePerSecondOf(state))
-	state.cashValue.Value = state.cash
-	state.rebirthsValue.Value = state.rebirths
+	local cashValue = state.cashValue
+	local rebirthsValue = state.rebirthsValue
+	if cashValue ~= nil then
+		cashValue.Value = state.cash
+	end
+	if rebirthsValue ~= nil then
+		rebirthsValue.Value = state.rebirths
+	end
 end
 
 local function emit(player: Player, state: PlayerState)
@@ -135,44 +176,162 @@ local function emit(player: Player, state: PlayerState)
 	event:FireClient(player, capture(state))
 end
 
+local function attachLeaderstats(player: Player, state: PlayerState)
+	local existing = player:FindFirstChild("leaderstats")
+	if existing ~= nil then
+		existing:Destroy()
+	end
+	local leaderstats = Instance.new("Folder")
+	leaderstats.Name = "leaderstats"
+	local cashValue = Instance.new("NumberValue")
+	cashValue.Name = "Cash"
+	cashValue.Value = state.cash
+	cashValue.Parent = leaderstats
+	local rebirthsValue = Instance.new("NumberValue")
+	rebirthsValue.Name = "Rebirths"
+	rebirthsValue.Value = state.rebirths
+	rebirthsValue.Parent = leaderstats
+	leaderstats.Parent = player
+	state.cashValue = cashValue
+	state.rebirthsValue = rebirthsValue
+end
+
+local function applyLoaded(state: PlayerState, cash: number, rebirths: number, ownedIds: { string })
+	state.cash = clampCash(cash)
+	state.rebirths = math.clamp(math.floor(rebirths), 0, Profile.MaxRebirths)
+	table.clear(state.owned)
+	for _, id in ownedIds do
+		state.owned[id] = true
+	end
+end
+
+local function knownIds(): { [string]: boolean }
+	local known: { [string]: boolean } = {}
+	for _, upgrade in ipairs(Catalog.list()) do
+		known[upgrade.id] = true
+	end
+	return known
+end
+
+local function saveAll(clearLock: boolean)
+	local pending = 0
+	for _, player in Players:GetPlayers() do
+		pending += 1
+		task.spawn(function()
+			PlayerData.save(player, clearLock)
+			pending -= 1
+		end)
+	end
+	local deadline = os.clock() + 25
+	while pending > 0 and os.clock() < deadline do
+		task.wait(0.1)
+	end
+end
+
 function PlayerData.init(snapshot: RemoteEvent)
+	if inited then
+		return
+	end
+	inited = true
 	snapshotEvent = snapshot
+	Persistence.start(knownIds())
+	task.spawn(function()
+		while true do
+			task.wait(AUTOSAVE_INTERVAL)
+			for _, player in Players:GetPlayers() do
+				local state = states[player]
+				if state == nil or not state.ready or not state.saveEnabled then
+					continue
+				end
+				if state.dirty then
+					PlayerData.save(player, false)
+				elseif not Persistence.touch(player.UserId) and states[player] == state then
+					state.saveEnabled = false
+					warn(
+						string.format(
+							"[Foundry] Lost the save lock for %d. This session will not be saved.",
+							player.UserId
+						)
+					)
+				end
+			end
+		end
+	end)
+	game:BindToClose(function()
+		saveAll(true)
+	end)
+end
+
+function PlayerData.setOnReady(callback: (player: Player) -> ())
+	onReady = callback
 end
 
 function PlayerData.add(player: Player)
 	if states[player] ~= nil then
 		return
 	end
-	local cash = Catalog.startingCash()
-	if not finite(cash) then
-		cash = 0
-	end
-
-	local leaderstats = Instance.new("Folder")
-	leaderstats.Name = "leaderstats"
-	local cashValue = Instance.new("NumberValue")
-	cashValue.Name = "Cash"
-	cashValue.Value = cash
-	cashValue.Parent = leaderstats
-	local rebirthsValue = Instance.new("NumberValue")
-	rebirthsValue.Name = "Rebirths"
-	rebirthsValue.Value = 0
-	rebirthsValue.Parent = leaderstats
-	leaderstats.Parent = player
-
 	local state: PlayerState = {
-		cash = cash,
+		cash = 0,
 		rebirths = 0,
 		owned = {},
 		plotIndex = nil,
-		cashValue = cashValue,
-		rebirthsValue = rebirthsValue,
+		pendingPlot = nil,
+		cashValue = nil,
+		rebirthsValue = nil,
 		lastSnapshotAt = 0,
 		snapshotVersion = 0,
 		snapshotQueued = false,
+		ready = false,
+		saveEnabled = false,
+		dirty = false,
+		revision = 0,
+		saveInFlight = false,
 	}
 	states[player] = state
-	mirror(player, state)
+
+	task.spawn(function()
+		local result = Persistence.load(player.UserId)
+		if states[player] ~= state then
+			if result.locked then
+				Persistence.release(player.UserId)
+			end
+			return
+		end
+
+		local starting = Catalog.startingCash()
+		if not finite(starting) then
+			starting = 0
+		end
+		if result.status == "loaded" and result.cash ~= nil and result.rebirths ~= nil and result.owned ~= nil then
+			applyLoaded(state, result.cash, result.rebirths, result.owned)
+			state.saveEnabled = true
+		elseif result.status == "new" then
+			state.cash = clampCash(starting)
+			state.rebirths = 0
+			state.saveEnabled = true
+		else
+			state.cash = clampCash(starting)
+			state.rebirths = 0
+			state.saveEnabled = false
+			local reason = if result.reason ~= nil then result.reason else result.status
+			warn(
+				string.format(
+					"[Foundry] Not saving %d (%s). Enable Studio API access if this is a local test.",
+					player.UserId,
+					reason
+				)
+			)
+		end
+
+		state.ready = true
+		attachLeaderstats(player, state)
+		mirror(player, state)
+		PlayerData.pushSnapshot(player, true)
+		local callback = onReady
+		if callback ~= nil and states[player] == state then
+			callback(player)
+		end
+	end)
 end
 
 function PlayerData.remove(player: Player)
@@ -188,9 +347,72 @@ function PlayerData.get(player: Player): PlayerState?
 	return states[player]
 end
 
+local function bump(state: PlayerState)
+	state.dirty = true
+	state.revision += 1
+end
+
+function PlayerData.mark(player: Player)
+	local state = states[player]
+	if state ~= nil then
+		bump(state)
+	end
+end
+
+function PlayerData.save(player: Player, clearLock: boolean): boolean
+	local state = states[player]
+	if state == nil or not state.ready or not state.saveEnabled then
+		return false
+	end
+	local userId = player.UserId
+	local attempts = if clearLock then 3 else 1
+	local ok = false
+	for _ = 1, attempts do
+		if states[player] ~= state or not state.ready or not state.saveEnabled then
+			return false
+		end
+		if not state.dirty and not clearLock then
+			return true
+		end
+		while state.saveInFlight do
+			if states[player] ~= state then
+				return false
+			end
+			task.wait(0.05)
+		end
+		if states[player] ~= state or not state.ready or not state.saveEnabled then
+			return false
+		end
+		if not state.dirty and not clearLock then
+			return true
+		end
+		local seen = state.revision
+		local payload: Profile.Data = {
+			cash = state.cash,
+			rebirths = state.rebirths,
+			owned = ownedList(state),
+		}
+		state.saveInFlight = true
+		ok = Persistence.commit(userId, payload, clearLock)
+		if states[player] ~= state then
+			return ok
+		end
+		state.saveInFlight = false
+		if ok and state.revision == seen then
+			state.dirty = false
+		elseif not ok and clearLock then
+			warn(string.format("[Foundry] Save failed for %d.", userId))
+		end
+		if not ok or not state.dirty or not clearLock then
+			break
+		end
+	end
+	return ok
+end
+
 function PlayerData.mirror(player: Player)
 	local state = states[player]
-	if state == nil then
+	if state == nil or not state.ready then
 		return
 	end
 	mirror(player, state)
@@ -198,7 +420,7 @@ end
 
 function PlayerData.pushSnapshot(player: Player, immediate: boolean)
 	local state = states[player]
-	if state == nil then
+	if state == nil or not state.ready then
 		return
 	end
 	local now = os.clock()
@@ -231,16 +453,20 @@ function PlayerData.addPartValue(player: Player, cashValue: number)
 		return
 	end
 	local state = states[player]
-	if state == nil then
+	if state == nil or not state.ready then
 		return
 	end
 	local payout = cashValue * multiplierOf(state)
 	if not finite(payout) or payout == 0 then
 		return
 	end
-	state.cash += payout
-	mirror(player, state)
-	PlayerData.pushSnapshot(player, false)
+	local nextCash = clampCash(state.cash + payout)
+	if nextCash ~= state.cash then
+		state.cash = nextCash
+		bump(state)
+		mirror(player, state)
+		PlayerData.pushSnapshot(player, false)
+	end
 end
 
 function PlayerData.canRebirth(state: PlayerState): boolean
@@ -248,23 +474,20 @@ function PlayerData.canRebirth(state: PlayerState): boolean
 end
 
 function PlayerData.beltSpeed(state: PlayerState): number
-	local best: number? = nil
+	local best = BASE_BELT_SPEED
 	for _, upgrade in ipairs(Catalog.list()) do
 		if state.owned[upgrade.id] == true and upgrade.kind == "belt" then
 			local speed = upgrade.beltSpeed
-			if speed ~= nil and finite(speed) and speed > 0 and (best == nil or speed > best) then
+			if speed ~= nil and finite(speed) and speed > best then
 				best = speed
 			end
 		end
-	end
-	if best == nil then
-		return DEFAULT_BELT_SPEED
 	end
 	return best
 end
 
 function PlayerData.defaultBeltSpeed(): number
-	return DEFAULT_BELT_SPEED
+	return BASE_BELT_SPEED
 end
 
 return PlayerData

@@ -1,6 +1,8 @@
 --!strict
 -- Phone HUD: cash, income, rebirths, multiplier, and the two thumb actions.
 
+local TweenService = game:GetService("TweenService")
+
 local Theme = require(script.Parent:WaitForChild("Theme"))
 
 local Hud = {}
@@ -15,7 +17,14 @@ local CARD_STRIDE = 72
 local BUTTON_HEIGHT = Theme.ButtonHeight
 local MARGIN = Theme.Margin
 
-local function statCard(parent: Instance, name: string, caption: string, column: number, row: number, valueColor: Color3): TextLabel
+local function statCard(
+	parent: Instance,
+	name: string,
+	caption: string,
+	column: number,
+	row: number,
+	valueColor: Color3
+): TextLabel
 	local xScale = 0
 	local xOffset = 0
 	if column ~= 0 then
@@ -121,7 +130,7 @@ function Hud.mount(parent: GuiObject, openShop: () -> (), openRebirth: () -> ())
 		onActivated = openShop,
 	})
 
-	Theme.button(actions, {
+	local rebirthButton = Theme.button(actions, {
 		name = "RebirthButton",
 		text = "Rebirth",
 		size = UDim2.new(0.5, -4, 1, 0),
@@ -133,14 +142,99 @@ function Hud.mount(parent: GuiObject, openShop: () -> (), openRebirth: () -> ())
 		onActivated = openRebirth,
 	})
 
+	local primed = false
+	local lastCash = 0
+	local bucket = 0
+	local lastPop = 0
+	local bannerToken = 0
+	local pulse: Tween? = nil
+	local pulseScale: UIScale? = nil
+
+	local function spawnPopup(amount: number)
+		local label = Instance.new("TextLabel")
+		label.Name = "CashPop"
+		label.BackgroundTransparency = 1
+		label.Font = Enum.Font.GothamBold
+		label.TextSize = 20
+		label.TextColor3 = Theme.Amber
+		label.Text = "+$" .. Theme.formatAmount(amount)
+		label.AnchorPoint = Vector2.new(0.5, 1)
+		label.Position = UDim2.new(0.25, 0, 0, 6)
+		label.Size = UDim2.fromOffset(180, 28)
+		label.ZIndex = 8
+		label.Parent = stats
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = Theme.Charcoal
+		stroke.Thickness = 1.5
+		stroke.Parent = label
+		local rise = TweenService:Create(label, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Position = UDim2.new(0.25, 0, 0, -32),
+			TextTransparency = 1,
+		})
+		TweenService:Create(stroke, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Transparency = 1,
+		}):Play()
+		rise.Completed:Connect(function()
+			label:Destroy()
+		end)
+		rise:Play()
+	end
+
+	local function setRebirthPulse(active: boolean)
+		if active then
+			if pulse ~= nil then
+				return
+			end
+			local scale = Instance.new("UIScale")
+			scale.Name = "PulseScale"
+			scale.Parent = rebirthButton
+			pulseScale = scale
+			local created = TweenService:Create(
+				scale,
+				TweenInfo.new(0.55, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+				{ Scale = 1.06 }
+			)
+			pulse = created
+			created:Play()
+			return
+		end
+		if pulse ~= nil then
+			pulse:Cancel()
+			pulse = nil
+		end
+		if pulseScale ~= nil then
+			pulseScale:Destroy()
+			pulseScale = nil
+		end
+	end
+
 	local controller: HudController = {
 		apply = function(nextStats: Theme.Stats)
 			cashValue.Text = "$" .. Theme.formatAmount(nextStats.cash)
 			incomeValue.Text = Theme.formatAmount(nextStats.incomePerSecond) .. "/s"
 			rebirthValue.Text = Theme.formatAmount(nextStats.rebirths)
 			multiplierValue.Text = Theme.formatMultiplier(nextStats.multiplier)
+			setRebirthPulse(nextStats.canRebirth)
+			if not nextStats.hasSnapshot or not primed then
+				primed = nextStats.hasSnapshot
+				lastCash = nextStats.cash
+				bucket = 0
+				return
+			end
+			if nextStats.cash > lastCash + 0.01 then
+				bucket += nextStats.cash - lastCash
+			end
+			lastCash = nextStats.cash
+			local now = os.clock()
+			if bucket > 0 and now - lastPop >= 0.35 then
+				spawnPopup(bucket)
+				bucket = 0
+				lastPop = now
+			end
 		end,
 		setBanner = function(message: string)
+			bannerToken += 1
+			local token = bannerToken
 			if message == "" then
 				banner.Visible = false
 				bannerText.Text = ""
@@ -149,6 +243,12 @@ function Hud.mount(parent: GuiObject, openShop: () -> (), openRebirth: () -> ())
 			bannerText.Text = message
 			bannerText.TextColor3 = Theme.Ember
 			banner.Visible = true
+			task.delay(4, function()
+				if token == bannerToken then
+					banner.Visible = false
+					bannerText.Text = ""
+				end
+			end)
 		end,
 	}
 

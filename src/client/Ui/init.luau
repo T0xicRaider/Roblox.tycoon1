@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Hud = require(script:WaitForChild("Hud"))
+local Onboarding = require(script:WaitForChild("Onboarding"))
 local Rebirth = require(script:WaitForChild("Rebirth"))
 local Shop = require(script:WaitForChild("Shop"))
 local Theme = require(script:WaitForChild("Theme"))
@@ -113,21 +114,18 @@ function Ui.start()
 	local hud: Hud.HudController
 	local shop: Shop.ShopController
 	local rebirth: Rebirth.RebirthController
+	local onboarding: Onboarding.OnboardingController
 
 	local function publish()
 		hud.apply(state)
 		shop.apply(state)
 		rebirth.apply(state)
+		onboarding.apply(state)
 	end
 
 	local function showFailure(message: string)
 		hud.setBanner(message)
 		shop.setStatus(message)
-	end
-
-	local function clearFailure()
-		hud.setBanner("")
-		shop.setStatus("")
 	end
 
 	hud = Hud.mount(column, function()
@@ -137,6 +135,7 @@ function Ui.start()
 		shop.close()
 		rebirth.open()
 	end)
+	onboarding = Onboarding.mount(column)
 
 	shop = Shop.mount(column, function(upgradeId: string)
 		local remote = requestPurchaseRemote
@@ -220,8 +219,13 @@ function Ui.start()
 
 	safe:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutColumn)
 
+	local cameraConnection: RBXScriptConnection? = nil
 	local function watchCamera(camera: Camera)
-		camera:GetPropertyChangedSignal("ViewportSize"):Connect(applyInsets)
+		if cameraConnection ~= nil then
+			cameraConnection:Disconnect()
+			cameraConnection = nil
+		end
+		cameraConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(applyInsets)
 	end
 
 	local camera = workspace.CurrentCamera
@@ -289,7 +293,8 @@ function Ui.start()
 				return
 			end
 			if ok then
-				clearFailure()
+				hud.setBanner("")
+				shop.setStatus("Added to your bay.", "good")
 				return
 			end
 			local message = "Purchase failed."

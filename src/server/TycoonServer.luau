@@ -19,11 +19,13 @@ local function onPlayerAdded(player: Player)
 end
 
 local function onPlayerRemoving(player: Player)
+	PlayerData.save(player, true)
 	local state = PlayerData.get(player)
 	if state ~= nil and state.plotIndex ~= nil then
 		PlotWorld.release(state.plotIndex)
 	end
 	PlotWorld.forgetPlayer(player)
+	Shop.forget(player)
 	PlayerData.remove(player)
 end
 
@@ -33,12 +35,21 @@ function TycoonServer.start()
 	end
 	started = true
 
-	local economy = require(game:GetService("ReplicatedStorage").Shared.Config.Economy) :: Contract.EconomyConfig
+	local economy = require(ReplicatedStorage.Shared.Config.Economy) :: Contract.EconomyConfig
 	Catalog.init(economy)
 
 	local remotes = Remotes.create(ReplicatedStorage)
 	PlayerData.init(remotes.snapshot)
 	Shop.init(remotes.purchaseResult)
+	PlayerData.setOnReady(function(player: Player)
+		local state = PlayerData.get(player)
+		if state == nil or state.plotIndex ~= nil or state.pendingPlot == nil then
+			return
+		end
+		local plotIndex = state.pendingPlot
+		state.pendingPlot = nil
+		Shop.claim(player, plotIndex)
+	end)
 
 	Players.PlayerAdded:Connect(onPlayerAdded)
 	Players.PlayerRemoving:Connect(onPlayerRemoving)
