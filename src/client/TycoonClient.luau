@@ -281,8 +281,16 @@ function TycoonClient.start()
 	end
 	CollectionService:GetInstanceAddedSignal(Contract.Tags.Pad):Connect(watch)
 	CollectionService:GetInstanceRemovedSignal(Contract.Tags.Pad):Connect(unmount)
+
+	local function watchGuideTarget(instance: Instance)
+		instance:GetAttributeChangedSignal(Contract.Attributes.OwnerUserId):Connect(refreshHighlight)
+	end
 	for _, tag in { Contract.Tags.Plot, Contract.Tags.Claim } do
-		CollectionService:GetInstanceAddedSignal(tag):Connect(function()
+		for _, instance in CollectionService:GetTagged(tag) do
+			watchGuideTarget(instance)
+		end
+		CollectionService:GetInstanceAddedSignal(tag):Connect(function(instance: Instance)
+			watchGuideTarget(instance)
 			refreshHighlight()
 		end)
 		CollectionService:GetInstanceRemovedSignal(tag):Connect(function()

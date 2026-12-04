@@ -126,6 +126,12 @@ function Hud.mount(parent: GuiObject, openShop: () -> (), openRebirth: () -> ())
 	fillCorner.Parent = fill
 
 	local function showGoal(nextStats: Theme.Stats)
+		if not nextStats.hasSnapshot then
+			goalTitle.Text = "Loading your bay..."
+			fill.Size = UDim2.fromScale(0, 1)
+			fill.BackgroundColor3 = Theme.Amber
+			return
+		end
 		local goal = NextGoal.pick(Economy.upgrades, nextStats.owned, nextStats.cash)
 		if goal == nil then
 			goalTitle.Text = "Bay complete. Rebirth multiplies every part."
