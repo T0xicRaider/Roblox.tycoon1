@@ -15,6 +15,13 @@ The DataStore name is `Foundry_v1`. Studio and the published game do not share k
 
 ## What landed
 
+### Droppers and pad signs
+
+Droppers sit beside the belt, with a chute aimed at it. Each purchase pad has one sign: name, what it does, and the price.
+
+1. Claim a bay and look at the first press. The chute should point at the belt, and the pad beside it should show one sign, not two.
+2. Buy it. The sign should switch to owned, and the next sign should say whether you can afford it.
+
 ### Belt speed
 
 The line starts at speed 16. Each belt is faster than the one before it: Slag 22, Rolling 30, Quench 40, Casting 52. Cash per second is unchanged. Parts just arrive sooner.
@@ -22,3 +29,12 @@ The line starts at speed 16. Each belt is faster than the one before it: Slag 22
 1. Claim a bay and buy through the Slag Belt.
 2. Watch the belt slats and the ingots. They should speed up when the Slag Belt is bought, and again for each later belt.
 3. Confirm the shop still shows the same prices. A belt should not change how fast cash piles up, only how soon each part pays.
+
+### Next buy
+
+A bar under the cash cards names the next machine and fills as you save for it. A gold beam points from your character to that button. Before you claim a bay, the beam points at the nearest gold claim pad.
+
+1. On spawn, follow the beam to a CLAIM pad.
+2. After claiming, the bar should say the Slag Press is free, and the beam should point at its button.
+3. Buy it. The bar and the beam should move to the Bolt Press, partly empty until you have $25.
+4. When you can afford it, the bar turns green and reads ready.

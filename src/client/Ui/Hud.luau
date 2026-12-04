@@ -1,9 +1,12 @@
 --!strict
--- Phone HUD: cash, income, rebirths, multiplier, and the two thumb actions.
+-- Phone HUD: cash, income, rebirths, multiplier, the next buy, and the two thumb actions.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
+local NextGoal = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("NextGoal"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
+local Economy = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("Economy"))
 
 local Hud = {}
 
@@ -14,6 +17,8 @@ export type HudController = {
 
 local CARD_HEIGHT = 64
 local CARD_STRIDE = 72
+local GOAL_GAP = 8
+local GOAL_HEIGHT = 56
 local BUTTON_HEIGHT = Theme.ButtonHeight
 local MARGIN = Theme.Margin
 
@@ -70,13 +75,79 @@ end
 function Hud.mount(parent: GuiObject, openShop: () -> (), openRebirth: () -> ()): HudController
 	local stats = Theme.frame(parent, {
 		name = "Stats",
-		size = UDim2.new(1, -MARGIN * 2, 0, CARD_STRIDE + CARD_HEIGHT + 4),
+		size = UDim2.new(1, -MARGIN * 2, 0, CARD_STRIDE + CARD_HEIGHT + 4 + GOAL_GAP + GOAL_HEIGHT),
 		position = UDim2.fromOffset(MARGIN, MARGIN),
 		backgroundTransparency = 1,
 		strokeTransparency = 1,
 		padding = 0,
 		zIndex = 2,
 	})
+
+	local goalCard = Theme.frame(stats, {
+		name = "NextGoal",
+		size = UDim2.new(1, 0, 0, GOAL_HEIGHT),
+		position = UDim2.fromOffset(0, CARD_STRIDE + CARD_HEIGHT + 4 + GOAL_GAP),
+		background = Theme.Raised,
+		stroke = Theme.Amber,
+		strokeThickness = 2,
+		padding = 8,
+		clips = true,
+		zIndex = 2,
+	})
+	local goalTitle = Theme.label(goalCard, {
+		name = "Title",
+		text = "Next buy",
+		textSize = 16,
+		color = Theme.Cream,
+		size = UDim2.new(1, 0, 0, 18),
+		truncate = true,
+		zIndex = 3,
+	})
+	local track = Instance.new("Frame")
+	track.Name = "Track"
+	track.BackgroundColor3 = Theme.Charcoal
+	track.BorderSizePixel = 0
+	track.Position = UDim2.fromOffset(0, 24)
+	track.Size = UDim2.new(1, 0, 0, 12)
+	track.ZIndex = 3
+	track.Parent = goalCard
+	local trackCorner = Instance.new("UICorner")
+	trackCorner.CornerRadius = UDim.new(0, 6)
+	trackCorner.Parent = track
+	local fill = Instance.new("Frame")
+	fill.Name = "Fill"
+	fill.BackgroundColor3 = Theme.Amber
+	fill.BorderSizePixel = 0
+	fill.Size = UDim2.fromScale(0, 1)
+	fill.ZIndex = 4
+	fill.Parent = track
+	local fillCorner = Instance.new("UICorner")
+	fillCorner.CornerRadius = UDim.new(0, 6)
+	fillCorner.Parent = fill
+
+	local function showGoal(nextStats: Theme.Stats)
+		if not nextStats.hasSnapshot then
+			goalTitle.Text = "Loading your bay..."
+			fill.Size = UDim2.fromScale(0, 1)
+			fill.BackgroundColor3 = Theme.Amber
+			return
+		end
+		local goal = NextGoal.pick(Economy.upgrades, nextStats.owned, nextStats.cash)
+		if goal == nil then
+			goalTitle.Text = "Bay complete. Rebirth multiplies every part."
+			fill.Size = UDim2.fromScale(1, 1)
+			fill.BackgroundColor3 = Theme.Mint
+			return
+		end
+		local price = if goal.cost <= 0 then "Free" else "$" .. Theme.formatAmount(goal.cost)
+		if goal.affordable then
+			goalTitle.Text = "Next: " .. goal.displayName .. "  ·  " .. price
+		else
+			goalTitle.Text = "Next: " .. goal.displayName .. "  ·  need $" .. Theme.formatAmount(goal.remaining)
+		end
+		fill.Size = UDim2.fromScale(goal.progress, 1)
+		fill.BackgroundColor3 = if goal.affordable then Theme.Mint else Theme.Amber
+	end
 
 	local cashValue = statCard(stats, "CashCard", "Cash", 0, 0, Theme.Amber)
 	local incomeValue = statCard(stats, "IncomeCard", "Income", 1, 0, Theme.Amber)
@@ -214,6 +285,7 @@ function Hud.mount(parent: GuiObject, openShop: () -> (), openRebirth: () -> ())
 			incomeValue.Text = Theme.formatAmount(nextStats.incomePerSecond) .. "/s"
 			rebirthValue.Text = Theme.formatAmount(nextStats.rebirths)
 			multiplierValue.Text = Theme.formatMultiplier(nextStats.multiplier)
+			showGoal(nextStats)
 			setRebirthPulse(nextStats.canRebirth)
 			if not nextStats.hasSnapshot or not primed then
 				primed = nextStats.hasSnapshot

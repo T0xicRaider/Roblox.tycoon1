@@ -3,6 +3,7 @@
 local fs = require("@lune/fs")
 
 local Format = require("../src/shared/Format")
+local NextGoal = require("../src/shared/NextGoal")
 local Profile = require("../src/shared/Profile")
 local Layout = require("../src/shared/Config/Layout")
 
@@ -247,9 +248,29 @@ local function layoutSpec()
 	)
 end
 
+local function nextGoalSpec()
+	local upgrades = {
+		{ id = "a", displayName = "Alpha", cost = 0, requires = {} },
+		{ id = "b", displayName = "Beta", cost = 100, requires = { "a" } },
+		{ id = "c", displayName = "Gamma", cost = 50, requires = { "b" } },
+	}
+	local first = NextGoal.pick(upgrades, {}, 0)
+	check(first ~= nil and first.id == "a" and first.affordable and first.progress == 1, "free first goal")
+	local second = NextGoal.pick(upgrades, { a = true }, 40)
+	check(second ~= nil and second.id == "b" and not second.affordable, "locked to the next requirement")
+	if second ~= nil then
+		check(math.abs(second.progress - 0.4) < 0.001, "progress is cash over cost")
+		check(second.remaining == 60, "remaining cash")
+	end
+	local skipped = NextGoal.pick(upgrades, { a = true }, 100)
+	check(skipped ~= nil and skipped.id == "b" and skipped.affordable, "does not skip to a later cheaper machine")
+	check(NextGoal.pick(upgrades, { a = true, b = true, c = true }, 0) == nil, "no goal when the bay is complete")
+end
+
 formatSpec()
 profileSpec()
 layoutSpec()
+nextGoalSpec()
 
 if failures > 0 then
 	error(tostring(failures) .. " check(s) failed")
