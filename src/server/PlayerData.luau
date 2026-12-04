@@ -22,6 +22,7 @@ export type PlayerState = {
 	ready: boolean,
 	saveEnabled: boolean,
 	dirty: boolean,
+	revision: number,
 	saveInFlight: boolean,
 }
 
@@ -239,8 +240,19 @@ function PlayerData.init(snapshot: RemoteEvent)
 			task.wait(AUTOSAVE_INTERVAL)
 			for _, player in Players:GetPlayers() do
 				local state = states[player]
-				if state ~= nil and state.ready and state.saveEnabled and state.dirty then
+				if state == nil or not state.ready or not state.saveEnabled then
+					continue
+				end
+				if state.dirty then
 					PlayerData.save(player, false)
+				elseif not Persistence.touch(player.UserId) and states[player] == state then
+					state.saveEnabled = false
+					warn(
+						string.format(
+							"[Foundry] Lost the save lock for %d. This session will not be saved.",
+							player.UserId
+						)
+					)
 				end
 			end
 		end
@@ -272,6 +284,7 @@ function PlayerData.add(player: Player)
 		ready = false,
 		saveEnabled = false,
 		dirty = false,
+		revision = 0,
 		saveInFlight = false,
 	}
 	states[player] = state
@@ -334,10 +347,15 @@ function PlayerData.get(player: Player): PlayerState?
 	return states[player]
 end
 
+local function bump(state: PlayerState)
+	state.dirty = true
+	state.revision += 1
+end
+
 function PlayerData.mark(player: Player)
 	local state = states[player]
 	if state ~= nil then
-		state.dirty = true
+		bump(state)
 	end
 end
 
@@ -346,35 +364,47 @@ function PlayerData.save(player: Player, clearLock: boolean): boolean
 	if state == nil or not state.ready or not state.saveEnabled then
 		return false
 	end
-	if not state.dirty and not clearLock then
-		return true
-	end
-	while state.saveInFlight do
-		if states[player] ~= state then
+	local userId = player.UserId
+	local attempts = if clearLock then 3 else 1
+	local ok = false
+	for _ = 1, attempts do
+		if states[player] ~= state or not state.ready or not state.saveEnabled then
 			return false
 		end
-		task.wait(0.05)
-	end
-	if states[player] ~= state or not state.ready or not state.saveEnabled then
-		return false
-	end
-	if not state.dirty and not clearLock then
-		return true
-	end
-	state.saveInFlight = true
-	local payload: Profile.Data = {
-		cash = state.cash,
-		rebirths = state.rebirths,
-		owned = ownedList(state),
-	}
-	local userId = player.UserId
-	local ok = Persistence.commit(userId, payload, clearLock)
-	if states[player] == state then
+		if not state.dirty and not clearLock then
+			return true
+		end
+		while state.saveInFlight do
+			if states[player] ~= state then
+				return false
+			end
+			task.wait(0.05)
+		end
+		if states[player] ~= state or not state.ready or not state.saveEnabled then
+			return false
+		end
+		if not state.dirty and not clearLock then
+			return true
+		end
+		local seen = state.revision
+		local payload: Profile.Data = {
+			cash = state.cash,
+			rebirths = state.rebirths,
+			owned = ownedList(state),
+		}
+		state.saveInFlight = true
+		ok = Persistence.commit(userId, payload, clearLock)
+		if states[player] ~= state then
+			return ok
+		end
 		state.saveInFlight = false
-		if ok then
+		if ok and state.revision == seen then
 			state.dirty = false
-		elseif clearLock then
+		elseif not ok and clearLock then
 			warn(string.format("[Foundry] Save failed for %d.", userId))
+		end
+		if not ok or not state.dirty or not clearLock then
+			break
 		end
 	end
 	return ok
@@ -433,7 +463,7 @@ function PlayerData.addPartValue(player: Player, cashValue: number)
 	local nextCash = clampCash(state.cash + payout)
 	if nextCash ~= state.cash then
 		state.cash = nextCash
-		state.dirty = true
+		bump(state)
 		mirror(player, state)
 		PlayerData.pushSnapshot(player, false)
 	end

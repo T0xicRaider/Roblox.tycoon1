@@ -35,14 +35,13 @@ local function report(player: Player, upgradeId: string, ok: boolean, reason: st
 	resultEvent():FireClient(player, upgradeId, ok, reason)
 end
 
-local function allowed(player: Player): boolean
-	local now = os.clock()
+local function cooling(player: Player): boolean
 	local previous = lastAction[player]
-	if previous ~= nil and now - previous < ACTION_GAP then
-		return false
-	end
-	lastAction[player] = now
-	return true
+	return previous ~= nil and os.clock() - previous < ACTION_GAP
+end
+
+local function note(player: Player)
+	lastAction[player] = os.clock()
 end
 
 local function placeCharacter(player: Player, arrival: CFrame)
@@ -122,20 +121,25 @@ function Shop.purchase(player: Player, upgradeId: any)
 	if player.Parent == nil then
 		return
 	end
-	if not allowed(player) then
-		return
-	end
 	local echoed = ""
 	if typeof(upgradeId) == "string" then
 		echoed = string.sub(upgradeId, 1, 100)
 	end
 	if typeof(upgradeId) ~= "string" or upgradeId == "" or #upgradeId > 100 then
+		if cooling(player) then
+			return
+		end
+		note(player)
 		report(player, echoed, false, REASON_ID)
 		return
 	end
 
 	local upgrade = Catalog.get(upgradeId)
 	if upgrade == nil then
+		if cooling(player) then
+			return
+		end
+		note(player)
 		report(player, upgradeId, false, REASON_ID)
 		return
 	end
@@ -170,10 +174,14 @@ function Shop.purchase(player: Player, upgradeId: any)
 		report(player, upgradeId, false, REASON_CASH)
 		return
 	end
+	if cooling(player) then
+		return
+	end
+	note(player)
 
 	state.cash -= cost
 	state.owned[upgradeId] = true
-	state.dirty = true
+	PlayerData.mark(player)
 	local plotIndex = state.plotIndex
 	if plotIndex ~= nil then
 		PlotWorld.sync(plotIndex, state.owned)
@@ -185,13 +193,17 @@ function Shop.purchase(player: Player, upgradeId: any)
 end
 
 function Shop.rebirth(player: Player)
-	if player.Parent == nil or not allowed(player) then
+	if player.Parent == nil then
 		return
 	end
 	local state = PlayerData.get(player)
 	if state == nil or not state.ready or not PlayerData.canRebirth(state) then
 		return
 	end
+	if cooling(player) then
+		return
+	end
+	note(player)
 
 	local plotIndex = state.plotIndex
 	local startingCash = Catalog.startingCash()
@@ -201,7 +213,7 @@ function Shop.rebirth(player: Player)
 	state.cash = startingCash
 	table.clear(state.owned)
 	state.rebirths += 1
-	state.dirty = true
+	PlayerData.mark(player)
 	if plotIndex ~= nil then
 		PlotWorld.haltProduction(plotIndex)
 		PlotWorld.sync(plotIndex, state.owned)

@@ -81,27 +81,6 @@ function Onboarding.mount(parent: GuiObject): OnboardingController
 		return false
 	end
 
-	local function watchPlot(plot: Instance)
-		plot:GetAttributeChangedSignal(Contract.Attributes.OwnerUserId):Connect(function()
-			ownsPlot = owns()
-		end)
-	end
-
-	ownsPlot = owns()
-	for _, plot in CollectionService:GetTagged(Contract.Tags.Plot) do
-		watchPlot(plot)
-	end
-	CollectionService:GetInstanceAddedSignal(Contract.Tags.Plot):Connect(function(plot: Instance)
-		watchPlot(plot)
-		ownsPlot = owns()
-	end)
-
-	dismiss.Activated:Connect(function()
-		Theme.punch(dismiss)
-		dismissed = true
-		card.Visible = false
-	end)
-
 	local first = Economy.upgrades[1]
 	local firstHint = "Buy the first machine. Its button is beside it."
 	if first ~= nil then
@@ -122,36 +101,66 @@ function Onboarding.mount(parent: GuiObject): OnboardingController
 		return count
 	end
 
+	local latest: Theme.Stats? = nil
+	local function render()
+		local stats = latest
+		if stats == nil then
+			return
+		end
+		local count = ownedCount(stats)
+		if previousOwned > 0 and count == 0 then
+			dismissed = false
+		end
+		previousOwned = count
+		ownsPlot = owns()
+		if dismissed then
+			card.Visible = false
+			return
+		end
+		local text: string? = nil
+		if not stats.hasSnapshot then
+			text = "Loading your foundry..."
+		elseif not ownsPlot and count > 0 then
+			text = "Claim a gold pad to bring your machines back."
+		elseif not ownsPlot then
+			text = "Step on a gold CLAIM pad. That bay is yours."
+		elseif count <= 0 then
+			text = firstHint
+		elseif count == 1 then
+			text = "Cash is paid when a part reaches the collector at the end of the belt."
+		end
+		if text == nil then
+			card.Visible = false
+			return
+		end
+		message.Text = text
+		card.Visible = true
+	end
+
+	local function watchPlot(plot: Instance)
+		plot:GetAttributeChangedSignal(Contract.Attributes.OwnerUserId):Connect(function()
+			render()
+		end)
+	end
+
+	for _, plot in CollectionService:GetTagged(Contract.Tags.Plot) do
+		watchPlot(plot)
+	end
+	CollectionService:GetInstanceAddedSignal(Contract.Tags.Plot):Connect(function(plot: Instance)
+		watchPlot(plot)
+		render()
+	end)
+
+	dismiss.Activated:Connect(function()
+		Theme.punch(dismiss)
+		dismissed = true
+		card.Visible = false
+	end)
+
 	return {
 		apply = function(stats: Theme.Stats)
-			local count = ownedCount(stats)
-			if previousOwned > 0 and count == 0 then
-				dismissed = false
-			end
-			previousOwned = count
-			ownsPlot = owns()
-			if dismissed then
-				card.Visible = false
-				return
-			end
-			local text: string? = nil
-			if not stats.hasSnapshot then
-				text = "Loading your foundry..."
-			elseif not ownsPlot and count > 0 then
-				text = "Claim a gold pad to bring your machines back."
-			elseif not ownsPlot then
-				text = "Step on a gold CLAIM pad. That bay is yours."
-			elseif count <= 0 then
-				text = firstHint
-			elseif count == 1 then
-				text = "Cash is paid when a part reaches the collector at the end of the belt."
-			end
-			if text == nil then
-				card.Visible = false
-				return
-			end
-			message.Text = text
-			card.Visible = true
+			latest = stats
+			render()
 		end,
 	}
 end

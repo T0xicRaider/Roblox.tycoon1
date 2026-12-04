@@ -183,6 +183,32 @@ function Persistence.commit(userId: number, data: Profile.Data, clearLock: boole
 	return false
 end
 
+function Persistence.touch(userId: number): boolean
+	local dataStore = store
+	if dataStore == nil then
+		return false
+	end
+	local accepted = false
+	local ok = pcall(function()
+		dataStore:UpdateAsync(key(userId), function(old)
+			accepted = false
+			if typeof(old) ~= "table" or old.lock ~= jobId then
+				return nil
+			end
+			accepted = true
+			return {
+				v = if typeof(old.v) == "number" then old.v else 1,
+				cash = old.cash,
+				rebirths = old.rebirths,
+				owned = old.owned,
+				lock = jobId,
+				lockAt = os.time(),
+			}
+		end)
+	end)
+	return ok and accepted
+end
+
 function Persistence.release(userId: number)
 	local dataStore = store
 	if dataStore == nil then
