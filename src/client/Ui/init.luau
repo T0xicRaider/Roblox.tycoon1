@@ -290,6 +290,20 @@ function Ui.start()
 			state.owned = owned
 			state.hasSnapshot = true
 			publish()
+			local parts: { string } = {}
+			if typeof(record.loginReward) == "number" and record.loginReward > 0 then
+				local streak = if typeof(record.loginStreak) == "number" then record.loginStreak else 1
+				table.insert(
+					parts,
+					"Day " .. tostring(math.floor(streak)) .. " login: +$" .. Theme.formatAmount(record.loginReward)
+				)
+			end
+			if typeof(record.offlineCash) == "number" and record.offlineCash > 0 then
+				table.insert(parts, "While you were away: +$" .. Theme.formatAmount(record.offlineCash))
+			end
+			if #parts > 0 then
+				hud.setBanner(table.concat(parts, "   "))
+			end
 		end)
 
 		purchaseResultRemote.OnClientEvent:Connect(function(upgradeId: any, ok: any, reason: any)

@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 
 local Contract = require(game:GetService("ReplicatedStorage").Shared.Contract)
 local Profile = require(game:GetService("ReplicatedStorage").Shared.Profile)
+local Retention = require(game:GetService("ReplicatedStorage").Shared.Retention)
 
 local Catalog = require(script.Parent:WaitForChild("Catalog"))
 local Persistence = require(script.Parent:WaitForChild("Persistence"))
@@ -24,6 +25,11 @@ export type PlayerState = {
 	dirty: boolean,
 	revision: number,
 	saveInFlight: boolean,
+	loginDay: number,
+	streak: number,
+	lastSeen: number,
+	announceLogin: number,
+	announceOffline: number,
 }
 
 local SNAPSHOT_INTERVAL = 0.25
@@ -173,7 +179,36 @@ local function emit(player: Player, state: PlayerState)
 	if event == nil or player.Parent == nil then
 		return
 	end
-	event:FireClient(player, capture(state))
+	local payload: { [string]: any } = capture(state) :: any
+	if state.announceLogin > 0 then
+		payload.loginReward = state.announceLogin
+		payload.loginStreak = state.streak
+	end
+	if state.announceOffline > 0 then
+		payload.offlineCash = state.announceOffline
+	end
+	state.announceLogin = 0
+	state.announceOffline = 0
+	event:FireClient(player, payload)
+end
+
+local function applyReturn(state: PlayerState, result: Persistence.LoadResult)
+	local visit = Retention.visit(os.time(), {
+		lastSeen = result.lastSeen,
+		loginDay = result.loginDay,
+		streak = result.streak,
+	}, incomePerSecondOf(state), state.rebirths)
+	local bonus = visit.loginReward + visit.offlineCash
+	if bonus > 0 then
+		state.cash = clampCash(state.cash + bonus)
+	end
+	state.loginDay = visit.loginDay
+	state.streak = visit.streak
+	state.lastSeen = os.time()
+	state.announceLogin = visit.loginReward
+	state.announceOffline = visit.offlineCash
+	state.dirty = true
+	state.revision += 1
 end
 
 local function attachLeaderstats(player: Player, state: PlayerState)
@@ -286,6 +321,11 @@ function PlayerData.add(player: Player)
 		dirty = false,
 		revision = 0,
 		saveInFlight = false,
+		loginDay = 0,
+		streak = 0,
+		lastSeen = 0,
+		announceLogin = 0,
+		announceOffline = 0,
 	}
 	states[player] = state
 
@@ -322,11 +362,19 @@ function PlayerData.add(player: Player)
 				)
 			)
 		end
+		if state.saveEnabled then
+			applyReturn(state, result)
+		end
 
 		state.ready = true
 		attachLeaderstats(player, state)
 		mirror(player, state)
 		PlayerData.pushSnapshot(player, true)
+		if state.dirty then
+			task.spawn(function()
+				PlayerData.save(player, false)
+			end)
+		end
 		local callback = onReady
 		if callback ~= nil and states[player] == state then
 			callback(player)
@@ -387,10 +435,14 @@ function PlayerData.save(player: Player, clearLock: boolean): boolean
 			return true
 		end
 		local seen = state.revision
+		state.lastSeen = os.time()
 		local payload: Profile.Data = {
 			cash = state.cash,
 			rebirths = state.rebirths,
 			owned = ownedList(state),
+			loginDay = if state.loginDay > 0 then state.loginDay else nil,
+			streak = if state.streak > 0 then state.streak else nil,
+			lastSeen = state.lastSeen,
 		}
 		state.saveInFlight = true
 		ok = Persistence.commit(userId, payload, clearLock)

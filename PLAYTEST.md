@@ -36,5 +36,14 @@ A bar under the cash cards names the next machine and fills as you save for it. 
 
 1. On spawn, follow the beam to a CLAIM pad.
 2. After claiming, the bar should say the Slag Press is free, and the beam should point at its button.
-3. Buy it. The bar and the beam should move to the Bolt Press, partly empty until you have $25.
+3. Buy it. The bar and the beam should move to the next machine you do not own yet.
 4. When you can afford it, the bar turns green and reads ready.
+
+### Daily streak and offline cash
+
+The first join of the day pays a streak bonus. A new profile gets day 1: $100. After you own a dropper, leaving for at least a minute and joining again pays a quarter of your income for the time away, up to 2 hours. Old saves keep their cash and machines.
+
+1. With API access on, press Play. A banner should say the day-1 login bonus. Cash should start at 100, not 0.
+2. Buy a dropper, then stop the playtest.
+3. Wait about a minute and play again. The banner should mention cash from while you were away, and the machines should still be there after you claim a bay.
+4. Play again immediately. You should not get a second login bonus the same day.
