@@ -2,20 +2,19 @@
 -- Plot geometry in studs, relative to each plot's center on the floor.
 -- +X is right of the belt, +Z is toward the collector, -Z is the entrance.
 --
--- Droppers stand in two staggered columns on the pad side (-X) of the belt,
--- upstream. Each chute aims at the belt. Furnace arches are downstream of that
--- bank, so a part still passes every owned upgrader.
+-- Droppers stand in two staggered columns on the left of the belt, upstream.
+-- Each chute aims at the belt. Furnace arches are downstream of that bank, so a
+-- part still passes every owned upgrader.
 --
---   0      belt
---   7.1    near dropper column
---   13.6   far dropper column
---   17–24  dropper buttons, then the walkway at 38
---   48/58  button and console for a furnace, belt, or floor
---   74     wall
---
--- Buttons sit on the walkway side of the machine they buy. Belt length can change
--- without changing travel time: authored belt speeds are scaled by
--- beltLength / beltReferenceLength.
+-- Buttons sit beside the thing they buy, on a side you can walk:
+--   dropper    outer side of that press, with a lane between the columns
+--   furnace    just off the left of its arch
+--   belt       just off the right of the belt, at the bay that upgrade speeds up
+--   floor      on the left path, at the front row of the wing it opens
+--   collector  just off the left of the collector
+-- The console or motor sits a step toward the collector from its button, so the
+-- walk up to the pad stays open. Belt length can change without changing travel
+-- time: authored belt speeds are scaled by beltLength / beltReferenceLength.
 
 local Layout = {}
 
@@ -30,28 +29,33 @@ Layout.beltX = 0
 -- Authored speed 16 crosses this many studs in 8.5s, matching the old belt.
 Layout.beltReferenceLength = 136
 
-local ROW_PITCH = 7
-local COLUMN_STAGGER = ROW_PITCH * 0.5
-local COLUMN_GAP = 6.5
-local PAD_OUTSET = 10
-local PAD_SIDE = -1
-local NEAR_X = PAD_SIDE * (Layout.beltHalfWidth + 2.6)
-local FAR_X = NEAR_X + PAD_SIDE * COLUMN_GAP
+local ROW_PITCH = 9.5
+local COLUMN_STAGGER = 4.75
+local DROPPER_HALF = 1.65
+local PAD_HALF = Layout.padSize / 2
+local OWN_GAP = 1.2
+local COLUMN_LANE = 4
+local BESIDE = DROPPER_HALF + PAD_HALF + OWN_GAP
+local NEAR_X = -(Layout.beltHalfWidth + 2.6)
+local NEAR_PAD_X = NEAR_X - BESIDE
+local FAR_X = NEAR_PAD_X - PAD_HALF - COLUMN_LANE - DROPPER_HALF
+local FAR_PAD_X = FAR_X - BESIDE
 local NEAR_LIP_Y = 4.8
 local FAR_LIP_Y = 7.2
 local MOUTH_RAISE = 1.7
-local FURNACE_GAP = 6
+local FURNACE_GAP = 10
+local FURNACE_STEP = 16
 local FRONT_CLAIM = 22
 local FRONT_BELT = 36
 local FRONT_FIRST_DROP = 52
-local BACK_MARGIN = 28
-local FEATURE_SPREAD = 9
+local COLLECTOR_AFTER = 18
+local LINE_PAD_X = 9.4
+local STATION_SHIFT = 6.2
+local COLLECTOR_BIN = 7.2
+local TAIL = 26
+local FLOOR_PAD_X = -45
 local PAD_Y = Layout.floorTop + Layout.padHeight / 2
 local WALK_X = 38
-local FEATURE_X = 58
-local FEATURE_PAD_X = 48
-local COLLECTOR_MACHINE_X = 18
-local COLLECTOR_PAD_X = 30
 
 export type Slot = {
 	id: string,
@@ -136,14 +140,6 @@ local function machineY(kind: string): number
 	return Layout.floorTop
 end
 
-local function sideFor(kind: string): number
-	-- Furnace consoles on the left, belt and floor consoles on the right.
-	if kind == "belt" or kind == "floor" then
-		return 1
-	end
-	return -1
-end
-
 function Layout.baseplateSize(plotCount: number, result: Result): number
 	local count = math.max(1, plotCount)
 	local spanX = count * result.plotWidth + math.max(0, count - 1) * result.plotGap + 360
@@ -200,24 +196,25 @@ function Layout.compute(upgrades: { any }): Result
 			upgraderCount += 1
 		end
 	end
-	local rows = if dropperCount > 0 then math.ceil(dropperCount / 2) else 1
-	local bank = (rows - 1) * ROW_PITCH
+	local lastDropperFromFront = FRONT_BELT
 	if dropperCount > 0 then
-		bank += COLUMN_STAGGER
+		local rows = math.ceil(dropperCount / 2)
+		lastDropperFromFront = FRONT_FIRST_DROP + (rows - 1) * ROW_PITCH + COLUMN_STAGGER
 	end
-	local furnaceSpan = if upgraderCount > 1 then (upgraderCount - 1) * FEATURE_SPREAD else 0
-	local furnaceRun = math.max(18, furnaceSpan)
-	local depth = FRONT_FIRST_DROP + bank + FURNACE_GAP + furnaceRun + 14 + BACK_MARGIN
+	local furnaceStartFromFront = lastDropperFromFront + FURNACE_GAP
+	local lastFurnaceFromFront = furnaceStartFromFront
+	if upgraderCount > 0 then
+		lastFurnaceFromFront = furnaceStartFromFront + (upgraderCount - 1) * FURNACE_STEP
+	end
+	local collectorCenterFromFront = lastFurnaceFromFront + COLLECTOR_AFTER
+	local depth = collectorCenterFromFront + TAIL
 	local front = -depth / 2
 	local back = depth / 2
 	local zFirst = front + FRONT_FIRST_DROP
 	local beltStartZ = front + FRONT_BELT
-	local lastDropperZ = if dropperCount > 0
-		then zFirst + (math.ceil(dropperCount / 2) - 1) * ROW_PITCH + COLUMN_STAGGER
-		else beltStartZ
-	local furnaceStart = lastDropperZ + FURNACE_GAP
-	local collectorFrontZ = furnaceStart + furnaceRun + 8
-	local collectorCenterZ = collectorFrontZ + 6
+	local furnaceStart = front + furnaceStartFromFront
+	local collectorCenterZ = front + collectorCenterFromFront
+	local collectorFrontZ = collectorCenterZ - 6
 	local claimZ = front + FRONT_CLAIM
 	local beltLength = math.max(4, collectorFrontZ - beltStartZ)
 	local padLimit = depth / 2 - Layout.padSize
@@ -253,9 +250,15 @@ function Layout.compute(upgrades: { any }): Result
 		return fallback
 	end
 
-	local function addSlot(slot: Slot)
-		slot.padZ = claimPad(slot.padX, slot.padZ)
+	-- Place the pad, then keep its machine a fixed step away if the pad has to shift.
+	local function place(slot: Slot, padX: number, padZ: number, machineDX: number, machineDZ: number): number
+		slot.padX = padX
+		local placedZ = claimPad(padX, padZ)
+		slot.padZ = placedZ
+		slot.machineX = padX + machineDX
+		slot.machineZ = placedZ + machineDZ
 		table.insert(slots, slot)
+		return placedZ
 	end
 
 	local dropperIndex = 0
@@ -267,6 +270,7 @@ function Layout.compute(upgrades: { any }): Result
 			local near = dropperIndex % 2 == 1
 			local z = zFirst + row * ROW_PITCH + (if near then 0 else COLUMN_STAGGER)
 			local machineX = if near then NEAR_X else FAR_X
+			local padX = if near then NEAR_PAD_X else FAR_PAD_X
 			local lipY = if near then NEAR_LIP_Y else FAR_LIP_Y
 			local span = dropperSpanByZone[item.zone]
 			if span == nil then
@@ -279,11 +283,11 @@ function Layout.compute(upgrades: { any }): Result
 				id = item.id,
 				kind = item.kind,
 				zone = item.zone,
-				side = PAD_SIDE,
+				side = -1,
 				machineX = machineX,
 				machineY = machineY(item.kind),
 				machineZ = z,
-				padX = machineX + PAD_SIDE * PAD_OUTSET,
+				padX = padX,
 				padY = PAD_Y,
 				padZ = z,
 				lane = if near then -0.7 else 0.7,
@@ -296,15 +300,17 @@ function Layout.compute(upgrades: { any }): Result
 				lipY = lipY,
 				lipZ = z,
 			}
-			addSlot(slot)
+			local placedZ = place(slot, padX, z, machineX - padX, 0)
+			slot.mouthZ = placedZ
+			slot.lipZ = placedZ
 			if firstDropper == nil then
 				firstDropper = slot
 			end
 		end
 	end
 
-	local featuresByZone: { [number]: { Item } } = {}
 	local collector: Item? = nil
+	local featureItems: { Item } = {}
 	for _, item in ipairs(items) do
 		if item.kind == "dropper" then
 			continue
@@ -313,12 +319,7 @@ function Layout.compute(upgrades: { any }): Result
 			collector = item
 			continue
 		end
-		local group = featuresByZone[item.zone]
-		if group == nil then
-			group = {}
-			featuresByZone[item.zone] = group
-		end
-		table.insert(group, item)
+		table.insert(featureItems, item)
 	end
 
 	local centers: { [number]: number } = {}
@@ -356,68 +357,66 @@ function Layout.compute(upgrades: { any }): Result
 
 	local furnaceZ: { [string]: number } = {}
 	local furnaceIndex = 0
-	local furnaceEnd = math.max(furnaceStart, collectorFrontZ - 5)
 	for _, item in ipairs(items) do
 		if item.kind == "upgrader" then
+			furnaceZ[item.id] = furnaceStart + furnaceIndex * FURNACE_STEP
 			furnaceIndex += 1
-			local z = (furnaceStart + furnaceEnd) / 2
-			if upgraderCount > 1 then
-				local alpha = (furnaceIndex - 1) / (upgraderCount - 1)
-				z = furnaceStart + (furnaceEnd - furnaceStart) * alpha
-			end
-			furnaceZ[item.id] = z
 		end
 	end
 
+	local function edgeFor(zoneIndex: number): number
+		local span = dropperSpanByZone[zoneIndex]
+		if span ~= nil then
+			return span.min
+		end
+		return centerFor(zoneIndex)
+	end
+
 	local gates: { Gate } = {}
-	for zoneIndex, group in featuresByZone do
-		local left: { Item } = {}
-		local right: { Item } = {}
-		for _, item in ipairs(group) do
-			if sideFor(item.kind) < 0 then
-				table.insert(left, item)
-			else
-				table.insert(right, item)
+	for _, item in ipairs(featureItems) do
+		local padX = LINE_PAD_X
+		local padZ = centerFor(item.zone)
+		local machineDX = 0
+		local machineDZ = STATION_SHIFT
+		if item.kind == "upgrader" then
+			padX = -LINE_PAD_X
+			local downstream = furnaceZ[item.id]
+			if downstream ~= nil then
+				padZ = downstream
 			end
+		elseif item.kind == "floor" then
+			padX = FLOOR_PAD_X
+			padZ = edgeFor(item.zone)
+			machineDX = STATION_SHIFT
+			machineDZ = 0
+		elseif item.kind == "belt" then
+			padX = LINE_PAD_X
+			padZ = centerFor(item.zone)
 		end
-		local function placeSide(sideItems: { Item }, side: number)
-			local span = (#sideItems - 1) * FEATURE_SPREAD
-			local z0 = centerFor(zoneIndex) - span / 2
-			for index, item in ipairs(sideItems) do
-				local z = z0 + (index - 1) * FEATURE_SPREAD
-				if item.kind == "upgrader" then
-					local downstream = furnaceZ[item.id]
-					if downstream ~= nil then
-						z = downstream
-					end
-				end
-				local slot: Slot = {
-					id = item.id,
-					kind = item.kind,
-					zone = item.zone,
-					side = side,
-					machineX = side * FEATURE_X,
-					machineY = machineY(item.kind),
-					machineZ = z,
-					padX = side * FEATURE_PAD_X,
-					padY = PAD_Y,
-					padZ = z,
-					lane = 0,
-					gateZ = if item.kind == "upgrader" then z else nil,
-					multiplier = if item.kind == "upgrader" then item.multiplier else nil,
-				}
-				addSlot(slot)
-				if item.kind == "upgrader" then
-					table.insert(gates, {
-						id = item.id,
-						z = z,
-						multiplier = item.multiplier,
-					})
-				end
-			end
+		local slot: Slot = {
+			id = item.id,
+			kind = item.kind,
+			zone = item.zone,
+			side = if padX < 0 then -1 else 1,
+			machineX = padX + machineDX,
+			machineY = machineY(item.kind),
+			machineZ = padZ + machineDZ,
+			padX = padX,
+			padY = PAD_Y,
+			padZ = padZ,
+			lane = 0,
+			gateZ = if item.kind == "upgrader" then padZ else nil,
+			multiplier = if item.kind == "upgrader" then item.multiplier else nil,
+		}
+		local placedZ = place(slot, padX, padZ, machineDX, machineDZ)
+		if item.kind == "upgrader" then
+			slot.gateZ = placedZ
+			table.insert(gates, {
+				id = item.id,
+				z = placedZ,
+				multiplier = item.multiplier,
+			})
 		end
-		placeSide(left, -1)
-		placeSide(right, 1)
 	end
 
 	if collector ~= nil then
@@ -425,18 +424,18 @@ function Layout.compute(upgrades: { any }): Result
 			id = collector.id,
 			kind = collector.kind,
 			zone = collector.zone,
-			side = 1,
-			machineX = COLLECTOR_MACHINE_X,
+			side = -1,
+			machineX = -LINE_PAD_X,
 			machineY = machineY(collector.kind),
-			machineZ = collectorCenterZ,
-			padX = COLLECTOR_PAD_X,
+			machineZ = collectorCenterZ + COLLECTOR_BIN,
+			padX = -LINE_PAD_X,
 			padY = PAD_Y,
 			padZ = collectorCenterZ,
 			lane = 0,
 			gateZ = nil,
 			multiplier = nil,
 		}
-		addSlot(slot)
+		place(slot, -LINE_PAD_X, collectorCenterZ, 0, COLLECTOR_BIN)
 	end
 
 	table.sort(gates, function(a: Gate, b: Gate): boolean

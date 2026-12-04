@@ -316,10 +316,11 @@ local function buildBelt(
 ): Built
 	local model = Instance.new("Model")
 	model.Name = upgrade.id
+	-- The roller marks the belt section this button buys. The motor sits beside the pad.
 	local roller = Parts.create({
 		name = "Belt",
 		size = Vector3.new(7.4, 1.15, 1.15),
-		position = Vector3.new(originX + Layout.beltX, Layout.floorTop + Layout.beltHeight + 0.5, slot.machineZ),
+		position = Vector3.new(originX + Layout.beltX, Layout.floorTop + Layout.beltHeight + 0.5, slot.padZ),
 		color = Palette.dark,
 		material = Enum.Material.Metal,
 		parent = model,
