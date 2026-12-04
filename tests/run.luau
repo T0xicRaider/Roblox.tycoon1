@@ -5,6 +5,7 @@ local fs = require("@lune/fs")
 local Format = require("../src/shared/Format")
 local NextGoal = require("../src/shared/NextGoal")
 local Profile = require("../src/shared/Profile")
+local RebirthProgress = require("../src/shared/RebirthProgress")
 local Retention = require("../src/shared/Retention")
 local Layout = require("../src/shared/Config/Layout")
 
@@ -520,11 +521,218 @@ local function retentionSpec()
 	check(oldProfile ~= nil and oldProfile.cash == 40 and oldProfile.rebirths == 1, "old profile still loads")
 end
 
+local function phrases(): RebirthProgress.Phrases
+	return {
+		compact = Format.compact,
+		multiplier = Format.multiplier,
+	}
+end
+
+local function rebirthProgressSpec()
+	local upgrades = {
+		{ id = "press-a", kind = "dropper" },
+		{ id = "belt", kind = "belt" },
+		{ id = "press-a", kind = "dropper" },
+		{ id = "furnace", kind = "upgrader" },
+		{ id = "", kind = "floor" },
+		{ id = "press-b", kind = "dropper" },
+	}
+	local function read(owned: { [string]: boolean }, cash: number, extra: { [string]: any }): RebirthProgress.View
+		return RebirthProgress.read({
+			upgrades = upgrades,
+			owned = owned,
+			cash = cash,
+			rebirths = if extra.rebirths ~= nil then extra.rebirths else 0,
+			minimumOwnedDroppers = if extra.minimum ~= nil then extra.minimum else 2,
+			multiplierPerRebirth = if extra.per ~= nil then extra.per else 1,
+			nextRebirthCost = if extra.cost ~= nil then extra.cost else 1000,
+			canRebirth = extra.canRebirth == true,
+			hasSnapshot = extra.snapshot ~= false,
+		}, phrases())
+	end
+
+	local syncing = read({ ["press-a"] = true }, 40, { snapshot = false, canRebirth = true })
+	check(syncing.phase == "syncing" and syncing.progress == 0, "snapshot wins over a ready flag")
+	check(syncing.headline == "Rebirth goal is syncing.", "syncing headline")
+	check(
+		syncing.payoff == "Rebirth clears the bay, resets cash, and multiplies every part after that.",
+		"syncing payoff stays general"
+	)
+
+	local none = read({}, 0, {})
+	check(
+		none.phase == "building" and none.ownedSteps == 0 and none.totalSteps == 4,
+		"empty bay still counts unique machines"
+	)
+	check(none.ownedDroppers == 0 and none.requiredDroppers == 2, "no presses yet")
+	check(none.headline == "Rebirth to x2  ·  0/4", "empty headline " .. none.headline)
+	check(none.progress == 0, "empty bar")
+
+	local beltOnly = read({ belt = true }, 10, {})
+	check(beltOnly.ownedDroppers == 0 and beltOnly.ownedSteps == 1, "a belt counts as a machine, not a press")
+	check(math.abs(beltOnly.progress - 0.25) < 0.001, "one of four machines")
+	check(beltOnly.headline == "Rebirth to x2  ·  1/4", "belt headline " .. beltOnly.headline)
+
+	local onePress = read({ ["press-a"] = true, belt = true }, 0 / 0, {})
+	check(onePress.ownedDroppers == 1 and onePress.ownedSteps == 2, "nan cash does not change the count")
+	check(onePress.phase == "building", "one press is still building")
+	check(
+		onePress.requirement == "You have 1 of 2 presses. The bar counts every machine on the way (2/4).",
+		"requirement names presses and machines " .. onePress.requirement
+	)
+
+	local pressesDone = read({ ["press-a"] = true, ["press-b"] = true }, 250, {})
+	check(pressesDone.phase == "cash" and pressesDone.progress == 1, "presses met switches to the cash goal")
+	check(pressesDone.remainingCash == 750, "remaining cash")
+	check(pressesDone.headline == "Need $750 to reach x2", "cash headline " .. pressesDone.headline)
+	check(pressesDone.requirement == "You have the presses. Save $750 more.", "cash requirement")
+	check(
+		pressesDone.payoff == "Rebirth clears the bay, resets cash, and raises income to x2.",
+		"payoff names the next multiplier"
+	)
+
+	local almost = read({ ["press-a"] = true, ["press-b"] = true, belt = true, furnace = true }, 999.4, {})
+	check(almost.phase == "cash" and almost.headline == "Need $0.6 to reach x2", "fractional cash " .. almost.headline)
+
+	local rich = read({ ["press-a"] = true, ["press-b"] = true }, 1000, { canRebirth = true })
+	check(rich.phase == "ready" and rich.progress == 1, "server ready flag fills the bar")
+	check(rich.headline == "Rebirth now  ·  income becomes x2", "ready headline " .. rich.headline)
+	check(rich.requirement == "Rebirth is allowed.", "ready requirement")
+
+	local refused = read({ ["press-a"] = true, ["press-b"] = true }, 5000, { canRebirth = false })
+	check(refused.phase == "blocked", "cash and presses without the server flag stay blocked")
+	check(refused.headline == "Rebirth is not allowed yet.", "blocked headline")
+
+	local later = read({}, 0, { rebirths = 1 })
+	check(later.nextMultiplier == 3 and later.headline == "Rebirth to x3  ·  0/4", "second rebirth aims at x3")
+
+	local fuzzy = read({}, 0, { rebirths = 4.9, per = 1 })
+	check(fuzzy.nextMultiplier == 6, "rebirths floor before the next multiplier")
+
+	local broken = read({ ["press-a"] = true, ["press-b"] = true }, -20, { cost = math.huge })
+	check(broken.phase == "cash" and broken.headline == "Keep saving to reach x2", "unknown cost does not print $0")
+
+	local noMachines = RebirthProgress.read({
+		upgrades = {},
+		owned = {},
+		cash = 0,
+		rebirths = 0,
+		minimumOwnedDroppers = 3,
+		multiplierPerRebirth = 1,
+		nextRebirthCost = 10,
+		canRebirth = false,
+		hasSnapshot = true,
+	}, phrases())
+	check(
+		noMachines.phase == "building" and noMachines.headline == "Rebirth to x2  ·  0/3 presses",
+		"press goal when the bay list is empty"
+	)
+
+	local oldSave = Profile.sanitize({
+		cash = 80,
+		rebirths = 2,
+		owned = { "press" },
+		loginDay = 4,
+		streak = 2,
+		lastSeen = 50,
+	}, { press = true })
+	check(
+		oldSave ~= nil and oldSave.cash == 80 and oldSave.rebirths == 2 and oldSave.owned[1] == "press",
+		"older save still loads"
+	)
+
+	local text = fs.readFile("src/shared/Config/Economy.luau")
+	local economySteps = {}
+	local stepId: string? = nil
+	local stepKind: string? = nil
+	local function flushStep()
+		if stepId ~= nil and stepKind ~= nil then
+			table.insert(economySteps, { id = stepId, kind = stepKind })
+		end
+		stepId = nil
+		stepKind = nil
+	end
+	for line in string.gmatch(text, "[^\n]+") do
+		local foundId = string.match(line, 'id = "([^"]+)"')
+		if foundId ~= nil then
+			flushStep()
+			stepId = foundId
+		end
+		local foundKind = string.match(line, 'kind = "([^"]+)"')
+		if foundKind ~= nil then
+			stepKind = foundKind
+		end
+	end
+	flushStep()
+	local minimum = tonumber(string.match(text, "minimumOwnedDroppers = (%d+)"))
+	check(minimum == 30, "economy still asks for 30 presses")
+	check(#economySteps == 48, "economy still has 48 machines")
+	local owned: { [string]: boolean } = {}
+	local droppers = 0
+	for index, step in ipairs(economySteps) do
+		owned[step.id] = true
+		if step.kind == "dropper" then
+			droppers += 1
+		end
+		local along = RebirthProgress.read({
+			upgrades = economySteps,
+			owned = owned,
+			cash = 0,
+			rebirths = 0,
+			minimumOwnedDroppers = minimum or 0,
+			multiplierPerRebirth = 1,
+			nextRebirthCost = 4_000_000,
+			canRebirth = false,
+			hasSnapshot = true,
+		}, phrases())
+		if index < #economySteps then
+			check(droppers < 30, "presses stay short until the last machine")
+			check(along.phase == "building", "step " .. tostring(index) .. " is still the build")
+			check(
+				along.ownedSteps == index and along.ownedDroppers == droppers,
+				"step " .. tostring(index) .. " counts"
+			)
+			check(math.abs(along.progress - (index / 48)) < 0.001, "bar moves on every machine")
+		end
+	end
+	check(droppers == 30, "the list has 30 presses")
+	local saving = RebirthProgress.read({
+		upgrades = economySteps,
+		owned = owned,
+		cash = 1_500_000,
+		rebirths = 0,
+		minimumOwnedDroppers = 30,
+		multiplierPerRebirth = 1,
+		nextRebirthCost = 4_000_000,
+		canRebirth = false,
+		hasSnapshot = true,
+	}, phrases())
+	check(saving.phase == "cash" and saving.progress == 1, "finished bay keeps a full bar")
+	check(saving.headline == "Need $2.5M to reach x2", "finished bay names the cash left " .. saving.headline)
+	local opened = RebirthProgress.read({
+		upgrades = economySteps,
+		owned = { ["slag-press"] = true },
+		cash = 0,
+		rebirths = 0,
+		minimumOwnedDroppers = 30,
+		multiplierPerRebirth = 1,
+		nextRebirthCost = 4_000_000,
+		canRebirth = false,
+		hasSnapshot = true,
+	}, phrases())
+	check(opened.headline == "Rebirth to x2  ·  1/48", "first press headline " .. opened.headline)
+	check(
+		opened.requirement == "You have 1 of 30 presses. The bar counts every machine on the way (1/48).",
+		"first press requirement " .. opened.requirement
+	)
+end
+
 formatSpec()
 profileSpec()
 layoutSpec()
 nextGoalSpec()
 retentionSpec()
+rebirthProgressSpec()
 
 if failures > 0 then
 	error(tostring(failures) .. " check(s) failed")

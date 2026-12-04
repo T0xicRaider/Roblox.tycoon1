@@ -1,7 +1,17 @@
 --!strict
 -- Rebirth prompt. The confirm button fires RequestRebirth with no payload.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local RebirthProgress = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("RebirthProgress"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
+
+local sharedFolder = ReplicatedStorage:WaitForChild("Shared")
+local economyModule = sharedFolder:WaitForChild("Config"):WaitForChild("Economy")
+if not economyModule:IsA("ModuleScript") then
+	error("Foundry rebirth is missing its economy")
+end
+local Economy = require(economyModule)
 
 local Rebirth = {}
 
@@ -88,13 +98,13 @@ function Rebirth.mount(parent: GuiObject, requestRebirth: () -> ()): RebirthCont
 		layoutOrder = 1,
 		zIndex = 23,
 	})
-	addCopy({
+	local effectLabel = addCopy({
 		name = "Effect",
 		text = "Rebirth clears the bay, resets cash, and multiplies every part after that.",
 		textSize = 16,
 		color = Theme.Cream,
 		wrapped = true,
-		size = UDim2.new(1, 0, 0, 56),
+		size = UDim2.new(1, 0, 0, 72),
 		yAlign = Enum.TextYAlignment.Top,
 		layoutOrder = 2,
 		zIndex = 23,
@@ -116,7 +126,7 @@ function Rebirth.mount(parent: GuiObject, requestRebirth: () -> ()): RebirthCont
 		textSize = 16,
 		color = Theme.Cream,
 		wrapped = true,
-		size = UDim2.new(1, 0, 0, 48),
+		size = UDim2.new(1, 0, 0, 88),
 		yAlign = Enum.TextYAlignment.Top,
 		layoutOrder = 4,
 		zIndex = 23,
@@ -194,8 +204,26 @@ function Rebirth.mount(parent: GuiObject, requestRebirth: () -> ()): RebirthCont
 		end,
 	})
 
+	local phrases: RebirthProgress.Phrases = {
+		compact = Theme.formatAmount,
+		multiplier = Theme.formatMultiplier,
+	}
+
 	local controller: RebirthController = {
 		apply = function(stats: Theme.Stats)
+			local goal = RebirthProgress.read({
+				upgrades = Economy.upgrades,
+				owned = stats.owned,
+				cash = stats.cash,
+				rebirths = stats.rebirths,
+				minimumOwnedDroppers = Economy.rebirth.minimumOwnedDroppers,
+				multiplierPerRebirth = Economy.rebirth.multiplierPerRebirth,
+				nextRebirthCost = stats.nextRebirthCost,
+				canRebirth = stats.canRebirth,
+				hasSnapshot = stats.hasSnapshot,
+			}, phrases)
+			effectLabel.Text = goal.payoff
+			statusLabel.Text = goal.requirement
 			if stats.hasSnapshot then
 				costLabel.Text = "Next rebirth costs $" .. Theme.formatAmount(stats.nextRebirthCost)
 				costLabel.TextColor3 = Theme.Amber
@@ -204,17 +232,12 @@ function Rebirth.mount(parent: GuiObject, requestRebirth: () -> ()): RebirthCont
 				costLabel.TextColor3 = Theme.Cream
 			end
 
-			if not stats.hasSnapshot then
-				allowed = false
-				statusLabel.Text = "Checking whether rebirth is allowed."
-				statusLabel.TextColor3 = Theme.Cream
-			elseif stats.canRebirth then
-				allowed = true
-				statusLabel.Text = "Rebirth is allowed."
+			allowed = stats.hasSnapshot and stats.canRebirth
+			if goal.phase == "ready" then
 				statusLabel.TextColor3 = Theme.Amber
+			elseif goal.phase == "syncing" then
+				statusLabel.TextColor3 = Theme.Cream
 			else
-				allowed = false
-				statusLabel.Text = "Rebirth is not allowed yet."
 				statusLabel.TextColor3 = Theme.Ember
 			end
 			paintConfirm(confirm)

@@ -56,3 +56,14 @@ Each purchase pad sits next to the thing it buys. Dropper, furnace, floor, and c
 2. Walk up the left side. Each furnace button should sit just off that arch, and the collector button just off the collector.
 3. At the start of the next bay, the floor button should be on the left path, in line with the first press of that wing.
 4. Walk around the front of the belt. Each belt button should sit just off the belt. You should be able to step onto every pad without standing on the belt or under a chute.
+
+### Rebirth goal
+
+The first rebirth is still about 50 minutes away. A bar under the next buy shows how far the bay is toward it, and that the first rebirth raises income to x2. Every machine moves the count, including a belt, furnace, or floor. Prices, income, and saves are unchanged. An old save does not need a new schema.
+
+1. On a fresh bay, wait until the cash cards finish loading. The rebirth bar should read `Rebirth to x2  ·  0/48`.
+2. Buy the free Slag Press. The bar should read `Rebirth to x2  ·  1/48`, and the fill should grow.
+3. Open Rebirth. It should say you have 1 of 30 presses, that the bar counts every machine on the way (1/48), and that rebirth raises income to x2. The confirm button stays dark.
+4. Buy the Bolt Press. The bar should read `Rebirth to x2  ·  2/48`. A later belt, furnace, or floor should move the count by one as well.
+5. Cash, prices, and the machines you already owned should be the same as before this build. Load an older save and confirm the cash, rebirths, and machines are still there.
+6. Shrink the Studio window short, or use a phone-sized view. Shop and Rebirth stay tappable, and the opening hint does not cover them. If the rebirth bar no longer fits, it hides and the Rebirth button shows the same count, such as `Rebirth 1/48`.
