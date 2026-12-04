@@ -10,7 +10,7 @@ At zero rebirths the income multiplier is `1 + 0 * multiplierPerRebirth = 1`.
 income per second = (sum of owned droppers' cashPerDrop / dropInterval) * (product of owned upgraders' valueMultiplier) * 1
 ```
 
-Every dropper in this config has `dropInterval = 2`, so each dropper adds `cashPerDrop / 2` cash per second before furnaces. Upgraders multiply that whole sum. Belts, floors, and the collector do not change the estimate. After each purchase the player has 0 cash left, because the wait is exactly `cost / income` and nothing is skipped. The seconds until the next purchase are therefore:
+Every dropper in this config has `dropInterval = 2`, so each dropper adds `cashPerDrop / 2` cash per second before furnaces. Upgraders multiply that whole sum. Belts, floors, and the collector do not change the estimate. Belt speed only changes how fast a part travels. The unowned belt runs at 16. Each belt purchase is faster than that and faster than the belt before it: 22, then 30, then 40, then 52. The seconds column below does not include travel time, so those speed changes do not move the cash curve. After each purchase the player has 0 cash left, because the wait is exactly `cost / income` and nothing is skipped. The seconds until the next purchase are therefore:
 
 ```
 seconds to next = nextCost / incomePerSecondAfterThisPurchase
@@ -75,7 +75,7 @@ Each row after the opening pads uses the income from the previous row. Every one
 | 5 | Ingot Press | dropper | 150 | +6/s (12/2s) | 24 | 8.33 |
 | 6 | Billet Press | dropper | 200 | +6/s (12/2s) | 30 | 50.00 |
 | 7 | Ingot Collector | collector | 1,500 | — | 30 | 66.67 |
-| 8 | Slag Belt | belt | 2,000 | speed 8 | 30 | 83.33 |
+| 8 | Slag Belt | belt | 2,000 | speed 22 | 30 | 83.33 |
 | 9 | Bloomery Furnace | upgrader | 2,500 | ×2 | 60 | 66.67 |
 | 10 | Crucible Bay | floor | 4,000 | — | 60 | 66.67 |
 | 11 | Nail Press | dropper | 4,000 | +6/s (12/2s) | 72 | 69.44 |
@@ -83,7 +83,7 @@ Each row after the opening pads uses the income from the previous row. Every one
 | 13 | Bracket Press | dropper | 6,000 | +8/s (16/2s) | 100 | 75.00 |
 | 14 | Gear Press | dropper | 7,500 | +8/s (16/2s) | 116 | 68.97 |
 | 15 | Annealing Furnace | upgrader | 8,000 | ×2 | 232 | 64.66 |
-| 16 | Rolling Belt | belt | 15,000 | speed 12 | 232 | 86.21 |
+| 16 | Rolling Belt | belt | 15,000 | speed 30 | 232 | 86.21 |
 | 17 | Rolling Hall | floor | 20,000 | — | 232 | 64.66 |
 | 18 | Rail Press | dropper | 15,000 | +10/s (20/2s) | 272 | 73.53 |
 | 19 | Beam Press | dropper | 20,000 | +12/s (24/2s) | 320 | 78.12 |
@@ -95,7 +95,7 @@ Each row after the opening pads uses the income from the previous row. Every one
 | 25 | Sprocket Press | dropper | 50,000 | +18/s (36/2s) | 840 | 71.43 |
 | 26 | Anvil Press | dropper | 60,000 | +20/s (40/2s) | 960 | 78.12 |
 | 27 | Armor Press | dropper | 75,000 | +24/s (48/2s) | 1,104 | 67.93 |
-| 28 | Quench Belt | belt | 75,000 | speed 18 | 1,104 | 72.46 |
+| 28 | Quench Belt | belt | 75,000 | speed 40 | 1,104 | 72.46 |
 | 29 | Blast Furnace | upgrader | 80,000 | ×2 | 2,208 | 56.61 |
 | 30 | Forge Wing | floor | 125,000 | — | 2,208 | 67.93 |
 | 31 | Turbine Press | dropper | 150,000 | +24/s (48/2s) | 2,496 | 80.13 |
@@ -108,7 +108,7 @@ Each row after the opening pads uses the income from the previous row. Every one
 | 38 | Coil Press | dropper | 400,000 | +44/s (88/2s) | 6,984 | 71.59 |
 | 39 | Hull Press | dropper | 500,000 | +48/s (96/2s) | 7,848 | 76.45 |
 | 40 | Keel Press | dropper | 600,000 | +56/s (112/2s) | 8,856 | 67.75 |
-| 41 | Casting Belt | belt | 600,000 | speed 24 | 8,856 | 84.69 |
+| 41 | Casting Belt | belt | 600,000 | speed 52 | 8,856 | 84.69 |
 | 42 | Reverberatory Furnace | upgrader | 750,000 | ×2 | 17,712 | 70.57 |
 | 43 | Hearth Wing | floor | 1,250,000 | — | 17,712 | 84.69 |
 | 44 | Arc Furnace | upgrader | 1,500,000 | ×2 | 35,424 | 70.57 |

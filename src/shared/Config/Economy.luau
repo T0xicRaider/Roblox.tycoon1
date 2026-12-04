@@ -85,11 +85,11 @@ local config: Contract.EconomyConfig = {
 		{
 			id = "slag-belt",
 			displayName = "Slag Belt",
-			description = "Carries starter stampings from the presses to the collector.",
+			description = "Speeds the belt and carries starter stampings to the collector.",
 			kind = "belt",
 			cost = 2_000,
 			requires = { "ingot-collector" },
-			beltSpeed = 8,
+			beltSpeed = 22,
 		},
 		{
 			id = "bloomery",
@@ -164,7 +164,7 @@ local config: Contract.EconomyConfig = {
 			kind = "belt",
 			cost = 15_000,
 			requires = { "annealing-furnace" },
-			beltSpeed = 12,
+			beltSpeed = 30,
 		},
 		{
 			id = "rolling-hall",
@@ -274,11 +274,11 @@ local config: Contract.EconomyConfig = {
 		{
 			id = "quench-belt",
 			displayName = "Quench Belt",
-			description = "Runs parts through the quench on the way to the collector.",
+			description = "A faster quench run on the way to the collector.",
 			kind = "belt",
 			cost = 75_000,
 			requires = { "armor-press" },
-			beltSpeed = 18,
+			beltSpeed = 40,
 		},
 		{
 			id = "blast-furnace",
@@ -397,11 +397,11 @@ local config: Contract.EconomyConfig = {
 		{
 			id = "casting-belt",
 			displayName = "Casting Belt",
-			description = "The long belt from the yard furnaces to the collector.",
+			description = "The fastest belt, from the yard furnaces to the collector.",
 			kind = "belt",
 			cost = 600_000,
 			requires = { "keel-press" },
-			beltSpeed = 24,
+			beltSpeed = 52,
 		},
 		{
 			id = "reverberatory-furnace",
