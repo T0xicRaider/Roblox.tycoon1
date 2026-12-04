@@ -47,3 +47,12 @@ The first join of the day pays a streak bonus. A new profile gets day 1: $100. A
 2. Buy a dropper, then stop the playtest.
 3. Wait about a minute and play again. The banner should mention cash from while you were away, and the machines should still be there after you claim a bay.
 4. Play again immediately. You should not get a second login bonus the same day.
+
+### Buttons beside the machines
+
+Each purchase pad sits next to the thing it buys. Dropper, furnace, floor, and collector buttons are on the left, where you spawn. Belt buttons are on the right of the belt. Prices, names, and purposes are unchanged.
+
+1. Stand at the first press. Its button should be on the outer side of that press, not down an aisle and not beside the press next to it.
+2. Walk up the left side. Each furnace button should sit just off that arch, and the collector button just off the collector.
+3. At the start of the next bay, the floor button should be on the left path, in line with the first press of that wing.
+4. Walk around the front of the belt. Each belt button should sit just off the belt. You should be able to step onto every pad without standing on the belt or under a chute.

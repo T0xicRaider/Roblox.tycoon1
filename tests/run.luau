@@ -127,7 +127,7 @@ local function assertInside(result: any, label: string)
 		check(math.abs(slot.machineX) <= halfW - 4, label .. " machine x " .. slot.id)
 		check(math.abs(slot.machineZ) <= halfD - 4, label .. " machine z " .. slot.id)
 		local dist = math.sqrt((slot.padX - slot.machineX) ^ 2 + (slot.padZ - slot.machineZ) ^ 2)
-		check(dist >= 4 and dist <= 16, label .. " button distance " .. slot.id .. " " .. string.format("%.2f", dist))
+		check(dist >= 4 and dist <= 8, label .. " button distance " .. slot.id .. " " .. string.format("%.2f", dist))
 	end
 	local gap = result.padSize
 	for index, slot in ipairs(result.slots) do
@@ -135,6 +135,226 @@ local function assertInside(result: any, label: string)
 			local other = result.slots[otherIndex]
 			local separated = math.abs(slot.padX - other.padX) >= gap or math.abs(slot.padZ - other.padZ) >= gap
 			check(separated, label .. " overlap " .. slot.id .. " / " .. other.id)
+		end
+	end
+end
+
+local function flatDistance(ax: number, az: number, bx: number, bz: number): number
+	return math.sqrt((ax - bx) ^ 2 + (az - bz) ^ 2)
+end
+
+local function rangesOverlap(a0: number, a1: number, b0: number, b1: number): boolean
+	return a0 < b1 and b0 < a1
+end
+
+local function segmentHitsAabb(
+	x0: number,
+	z0: number,
+	x1: number,
+	z1: number,
+	minX: number,
+	maxX: number,
+	minZ: number,
+	maxZ: number
+): boolean
+	local dx = x1 - x0
+	local dz = z1 - z0
+	local tMin = 0
+	local tMax = 1
+	local function clip(p: number, q: number): boolean
+		if math.abs(p) < 1e-8 then
+			return q >= 0
+		end
+		local t = q / p
+		if p < 0 then
+			if t > tMax then
+				return false
+			end
+			if t > tMin then
+				tMin = t
+			end
+		else
+			if t < tMin then
+				return false
+			end
+			if t < tMax then
+				tMax = t
+			end
+		end
+		return true
+	end
+	if not clip(-dx, x0 - minX) then
+		return false
+	end
+	if not clip(dx, maxX - x0) then
+		return false
+	end
+	if not clip(-dz, z0 - minZ) then
+		return false
+	end
+	if not clip(dz, maxZ - z0) then
+		return false
+	end
+	return tMin <= tMax
+end
+
+-- Each pad has to read as the button for one machine: close to that machine,
+-- closer to it than to any other, and off the belt, the chutes, and the droppers.
+local function padsSitBesideWhatTheyBuy(result: any)
+	local padHalf = result.padSize / 2
+	local dropperHalf = 1.65
+	local chuteHalf = 0.6
+	local spanMin: { [number]: number } = {}
+	local maxDropperZ = -math.huge
+	for _, slot in ipairs(result.slots) do
+		local own = flatDistance(slot.padX, slot.padZ, slot.machineX, slot.machineZ)
+		check(own <= 8, "pad beside its machine " .. slot.id .. " " .. string.format("%.2f", own))
+		local anchorX = slot.machineX
+		local anchorZ = slot.machineZ
+		if slot.kind == "belt" then
+			anchorX = result.beltX
+			anchorZ = slot.padZ
+			check(slot.padX > result.beltHalfWidth, "belt pad is on the open side " .. slot.id)
+		elseif slot.kind == "upgrader" then
+			anchorX = result.beltX
+			anchorZ = if slot.gateZ ~= nil then slot.gateZ else slot.padZ
+			check(slot.padX < -result.beltHalfWidth, "furnace pad is beside the arch " .. slot.id)
+		elseif slot.kind == "collector" then
+			anchorX = result.beltX
+			anchorZ = result.collectorCenterZ
+			check(slot.padX < -result.beltHalfWidth, "collector pad is beside the collector " .. slot.id)
+		elseif slot.kind == "dropper" then
+			check(
+				slot.padX < slot.machineX and slot.machineX < result.beltX,
+				"dropper pad is outside its press " .. slot.id
+			)
+			if slot.machineZ > maxDropperZ then
+				maxDropperZ = slot.machineZ
+			end
+			local edge = spanMin[slot.zone]
+			if edge == nil or slot.machineZ < edge then
+				spanMin[slot.zone] = slot.machineZ
+			end
+		elseif slot.kind == "floor" then
+			check(slot.padX < -30, "floor pad is at the outer edge " .. slot.id)
+		end
+		local bought = flatDistance(slot.padX, slot.padZ, anchorX, anchorZ)
+		check(bought <= 12, "pad near the thing it buys " .. slot.id .. " " .. string.format("%.2f", bought))
+		for _, other in ipairs(result.slots) do
+			if other.id ~= slot.id then
+				local away = flatDistance(slot.padX, slot.padZ, other.machineX, other.machineZ)
+				check(own + 1 <= away, slot.id .. " pad is nearer " .. other.id)
+			end
+		end
+		local beltCenterZ = (result.beltStartZ + result.collectorFrontZ) / 2
+		local beltHalfZ = (result.collectorFrontZ - result.beltStartZ) / 2 + 1
+		local onBelt = rangesOverlap(
+			slot.padX - padHalf,
+			slot.padX + padHalf,
+			result.beltX - result.beltHalfWidth - 1,
+			result.beltX + result.beltHalfWidth + 1
+		) and rangesOverlap(
+			slot.padZ - padHalf,
+			slot.padZ + padHalf,
+			beltCenterZ - beltHalfZ,
+			beltCenterZ + beltHalfZ
+		)
+		check(not onBelt, "pad clear of the belt " .. slot.id)
+		local onCollector = rangesOverlap(
+			slot.padX - padHalf,
+			slot.padX + padHalf,
+			result.beltX - 4.5,
+			result.beltX + 4.5
+		) and rangesOverlap(
+			slot.padZ - padHalf,
+			slot.padZ + padHalf,
+			result.collectorCenterZ - 3.5,
+			result.collectorCenterZ + 3.5
+		)
+		check(not onCollector, "pad clear of the collector " .. slot.id)
+		local onClaim = rangesOverlap(
+			slot.padX - padHalf,
+			slot.padX + padHalf,
+			result.claimX - result.claimSizeX / 2,
+			result.claimX + result.claimSizeX / 2
+		) and rangesOverlap(
+			slot.padZ - padHalf,
+			slot.padZ + padHalf,
+			result.claimZ - result.claimSizeZ / 2,
+			result.claimZ + result.claimSizeZ / 2
+		)
+		check(not onClaim, "pad clear of the claim pad " .. slot.id)
+	end
+
+	for _, slot in ipairs(result.slots) do
+		if slot.kind == "floor" then
+			local edge = spanMin[slot.zone]
+			if edge ~= nil then
+				check(math.abs(slot.padZ - edge) <= 0.05, "floor pad at the front of its wing " .. slot.id)
+				check(math.abs(slot.machineZ - edge) <= 0.05, "floor gate at the front of its wing " .. slot.id)
+			end
+		end
+	end
+
+	local minGate = math.huge
+	for _, gate in ipairs(result.gates) do
+		if gate.z < minGate then
+			minGate = gate.z
+		end
+	end
+	if minGate < math.huge and maxDropperZ > -math.huge then
+		check(minGate > maxDropperZ, "furnaces stay downstream of the droppers")
+	end
+
+	for _, dropper in ipairs(result.slots) do
+		if
+			dropper.kind ~= "dropper"
+			or dropper.mouthX == nil
+			or dropper.lipX == nil
+			or dropper.mouthZ == nil
+			or dropper.lipZ == nil
+		then
+			continue
+		end
+		check(math.abs(dropper.lipX - result.beltX) <= result.beltHalfWidth, "chute lands on the belt " .. dropper.id)
+		local bodyHits = rangesOverlap(
+			dropper.padX - padHalf,
+			dropper.padX + padHalf,
+			dropper.machineX - dropperHalf,
+			dropper.machineX + dropperHalf
+		) and rangesOverlap(
+			dropper.padZ - padHalf,
+			dropper.padZ + padHalf,
+			dropper.machineZ - dropperHalf,
+			dropper.machineZ + dropperHalf
+		)
+		check(not bodyHits, "pad clear of its press " .. dropper.id)
+		for _, slot in ipairs(result.slots) do
+			local hits = segmentHitsAabb(
+				dropper.mouthX,
+				dropper.mouthZ,
+				dropper.lipX,
+				dropper.lipZ,
+				slot.padX - padHalf - chuteHalf,
+				slot.padX + padHalf + chuteHalf,
+				slot.padZ - padHalf - chuteHalf,
+				slot.padZ + padHalf + chuteHalf
+			)
+			check(not hits, "chute clear of pad " .. dropper.id .. " / " .. slot.id)
+			if slot.kind == "dropper" then
+				local blocked = rangesOverlap(
+					slot.padX - padHalf,
+					slot.padX + padHalf,
+					dropper.machineX - dropperHalf,
+					dropper.machineX + dropperHalf
+				) and rangesOverlap(
+					slot.padZ - padHalf,
+					slot.padZ + padHalf,
+					dropper.machineZ - dropperHalf,
+					dropper.machineZ + dropperHalf
+				)
+				check(not blocked, "pad clear of press " .. slot.id .. " / " .. dropper.id)
+			end
 		end
 	end
 end
@@ -185,6 +405,7 @@ local function layoutSpec()
 		previousZ = gate.z
 	end
 	assertInside(result, "economy")
+	padsSitBesideWhatTheyBuy(result)
 
 	local travelAt16 = result.beltReferenceLength / 16
 	check(near(travelAt16, 8.5, 0.05), "reference travel " .. tostring(travelAt16))
