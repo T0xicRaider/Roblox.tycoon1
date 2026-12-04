@@ -250,6 +250,8 @@ function Persistence.release(userId: number)
 			if typeof(old) ~= "table" or old.lock ~= jobId then
 				return nil
 			end
+			-- Keep lastSeen. This runs when the player leaves before the visit
+			-- bonus is applied, and stamping now would erase the offline window.
 			return {
 				v = if typeof(old.v) == "number" then old.v else 1,
 				cash = old.cash,
@@ -257,7 +259,7 @@ function Persistence.release(userId: number)
 				owned = old.owned,
 				loginDay = old.loginDay,
 				streak = old.streak,
-				lastSeen = os.time(),
+				lastSeen = old.lastSeen,
 				lock = nil,
 				lockAt = nil,
 			}
