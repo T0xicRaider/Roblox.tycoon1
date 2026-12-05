@@ -784,6 +784,40 @@ local function purchaseNoticeSpec()
 	check(oldSave ~= nil and oldSave.cash == 15 and oldSave.owned[1] == "slag-press", "older save still loads")
 end
 
+-- Properties that throw "lacking capability RobloxScript" if a game script writes them.
+-- Technology is the one that aborted PlotWorld.build. SignalBehavior would do the same.
+local NOT_SCRIPTABLE = { "Technology", "SignalBehavior" }
+
+local function listServerLuau(dir: string, into: { string })
+	for _, name in ipairs(fs.readDir(dir)) do
+		local path = dir .. "/" .. name
+		if fs.isDir(path) then
+			listServerLuau(path, into)
+		elseif string.sub(name, -5) == ".luau" then
+			table.insert(into, path)
+		end
+	end
+end
+
+local function scriptableSpec()
+	local files: { string } = {}
+	listServerLuau("src/server", files)
+	check(#files > 0, "server sources were scanned")
+	for _, path in ipairs(files) do
+		local text = fs.readFile(path)
+		for line in string.gmatch(text, "[^\n]+") do
+			local code = string.gsub(line, "%-%-.*$", "")
+			for _, property in ipairs(NOT_SCRIPTABLE) do
+				local assigned = string.find(code, "%." .. property .. "%s*=") ~= nil
+				check(not assigned, path .. " assigns ." .. property)
+			end
+		end
+	end
+	local project = fs.readFile("default.project.json")
+	local keepsShadowMap = string.find(project, '"Technology"%s*:%s*"ShadowMap"') ~= nil
+	check(keepsShadowMap, "place file still requests ShadowMap")
+end
+
 formatSpec()
 profileSpec()
 layoutSpec()
@@ -791,6 +825,7 @@ nextGoalSpec()
 retentionSpec()
 rebirthProgressSpec()
 purchaseNoticeSpec()
+scriptableSpec()
 
 if failures > 0 then
 	error(tostring(failures) .. " check(s) failed")

@@ -1061,7 +1061,6 @@ function PlotWorld.build(hooks: WorldHooks)
 	local world = Instance.new("Folder")
 	world.Name = Contract.Theme
 	world.Parent = Workspace
-	Ambience.apply(Layout.baseplateSize(Contract.PlotCount, layout))
 
 	local count = Contract.PlotCount
 	local origins = Layout.plotOrigins(count, layout)
@@ -1070,6 +1069,15 @@ function PlotWorld.build(hooks: WorldHooks)
 	end
 	createYard(layout, world, origins)
 	task.spawn(simulation)
+
+	-- Lighting is cosmetic. A failed write must not skip the bays already built above.
+	local baseplateSize = Layout.baseplateSize(count, layout)
+	local applied, err = pcall(function()
+		Ambience.apply(baseplateSize)
+	end)
+	if not applied then
+		warn("[Foundry] Lighting could not be applied. The bays are still built. " .. tostring(err))
+	end
 end
 
 function PlotWorld.assign(index: number, player: Player): CFrame?

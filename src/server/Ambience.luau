@@ -1,6 +1,7 @@
 --!strict
 -- Daylight foundry. These values are reapplied when the server starts, so Studio
 -- lighting edits are overwritten on play. Tweak them here.
+-- Lighting.Technology is not scriptable. ShadowMap stays in default.project.json.
 
 local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
@@ -32,7 +33,6 @@ function Ambience.apply(baseplateSize: number)
 	Lighting.GeographicLatitude = 18
 	Lighting.GlobalShadows = true
 	Lighting.Outlines = false
-	Lighting.Technology = Enum.Technology.ShadowMap
 	Lighting.ExposureCompensation = 0.04
 	Lighting.EnvironmentDiffuseScale = 0.55
 	Lighting.EnvironmentSpecularScale = 0.7
