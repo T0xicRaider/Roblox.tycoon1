@@ -8,6 +8,7 @@ local Profile = require("../src/shared/Profile")
 local PurchaseNotice = require("../src/shared/PurchaseNotice")
 local RebirthProgress = require("../src/shared/RebirthProgress")
 local Retention = require("../src/shared/Retention")
+local DropModels = require("../src/shared/Config/DropModels")
 local Layout = require("../src/shared/Config/Layout")
 
 local failures = 0
@@ -858,6 +859,145 @@ local function scriptableSpec()
 	check(keepsShadowMap, "place file still requests ShadowMap")
 end
 
+local PIECE_COUNTS = {
+	["slag-press"] = 3,
+	["bolt-press"] = 4,
+	["rivet-press"] = 3,
+	["plate-press"] = 3,
+	["ingot-press"] = 4,
+	["billet-press"] = 3,
+	["nail-press"] = 3,
+	["washer-press"] = 3,
+	["bracket-press"] = 3,
+	["gear-press"] = 5,
+	["rail-press"] = 4,
+	["beam-press"] = 3,
+	["sheet-press"] = 3,
+	["pipe-press"] = 3,
+	["axle-press"] = 3,
+	["sprocket-press"] = 6,
+	["anvil-press"] = 4,
+	["armor-press"] = 3,
+	["turbine-press"] = 6,
+	["piston-press"] = 3,
+	["chassis-press"] = 5,
+	["crown-press"] = 6,
+	["girder-press"] = 5,
+	["coil-press"] = 3,
+	["hull-press"] = 3,
+	["keel-press"] = 3,
+	["die-press"] = 4,
+	["mandrel-press"] = 4,
+	["trunnion-press"] = 3,
+	["keystone-press"] = 4,
+}
+
+local MATERIALS = {
+	SmoothPlastic = true,
+	Metal = true,
+	DiamondPlate = true,
+	CorrodedMetal = true,
+	Neon = true,
+}
+
+local SHAPES = {
+	Block = true,
+	Cylinder = true,
+	Ball = true,
+	Wedge = true,
+}
+
+local function namedPiece(recipe: any, pieceName: string): boolean
+	for _, item in recipe.pieces do
+		if item.name == pieceName then
+			return true
+		end
+	end
+	return false
+end
+
+local function dropModelSpec()
+	local droppers: { string } = {}
+	for _, upgrade in ipairs(parseEconomy()) do
+		if upgrade.kind == "dropper" then
+			table.insert(droppers, upgrade.id)
+		end
+	end
+	check(#droppers == 30, "thirty presses, got " .. tostring(#droppers))
+
+	local seen: { [string]: boolean } = {}
+	for _, id in ipairs(DropModels.ids()) do
+		check(seen[id] ~= true, "duplicate recipe " .. id)
+		seen[id] = true
+		local recipe = DropModels.get(id)
+		check(recipe.id == id, "recipe id " .. id)
+		check(recipe.pivotDrop == 0.65, "pivot drop " .. id)
+		local expected = PIECE_COUNTS[id]
+		check(expected ~= nil, "known press " .. id)
+		check(expected ~= nil and #recipe.pieces == expected, "part count " .. id .. " " .. tostring(#recipe.pieces))
+		check(#recipe.pieces <= 6, "cap " .. id)
+		for _, item in recipe.pieces do
+			check(SHAPES[item.shape] == true, id .. " shape " .. tostring(item.shape))
+			check(MATERIALS[item.material] == true, id .. " material " .. tostring(item.material))
+			local color = item.color
+			if color ~= "zone" and color ~= "dark" then
+				check(type(color) == "table" and #color == 3, id .. " " .. item.name .. " color")
+				if type(color) == "table" then
+					for _, channel in ipairs(color) do
+						check(type(channel) == "number" and channel >= 0 and channel <= 255, id .. " channel")
+					end
+				end
+			end
+			if item.zoneTint ~= nil then
+				check(item.zoneTint >= 0 and item.zoneTint <= 1, id .. " tint")
+			end
+		end
+		local minX, maxX, minY, maxY, minZ, maxZ = DropModels.extent(recipe)
+		check(
+			minX >= -0.62 - 1e-4 and maxX <= 0.62 + 1e-4,
+			id .. " x envelope " .. tostring(minX) .. " " .. tostring(maxX)
+		)
+		check(
+			minZ >= -1.10 - 1e-4 and maxZ <= 1.10 + 1e-4,
+			id .. " z envelope " .. tostring(minZ) .. " " .. tostring(maxZ)
+		)
+		check(maxY <= 0.75 + 1e-4, id .. " height " .. tostring(maxY))
+		check(math.abs(minY - -0.65) <= 0.02, id .. " bottom " .. tostring(minY))
+	end
+
+	for _, id in ipairs(droppers) do
+		check(seen[id] == true, "missing recipe " .. id)
+	end
+	for id in seen do
+		local found = false
+		for _, dropperId in ipairs(droppers) do
+			if dropperId == id then
+				found = true
+			end
+		end
+		check(found, "recipe is not a press " .. id)
+	end
+
+	check(namedPiece(DropModels.get("slag-press"), "Bloom"), "slag bloom")
+	check(namedPiece(DropModels.get("bolt-press"), "HeadTurn"), "bolt hex")
+	check(namedPiece(DropModels.get("rivet-press"), "Dome"), "rivet dome")
+	check(namedPiece(DropModels.get("keystone-press"), "Boss"), "keystone boss")
+
+	local _, boltX = DropModels.extent(DropModels.get("bolt-press"))
+	check(math.abs(boltX - 0.4384) < 0.01, "bolt head reaches " .. tostring(boltX))
+	local _, trunnionX = DropModels.extent(DropModels.get("trunnion-press"))
+	check(math.abs(trunnionX - 0.62) < 1e-4, "trunnion pins reach " .. tostring(trunnionX))
+
+	local unknown = DropModels.get("not-a-press")
+	check(unknown.id == "fallback", "unknown id uses the cube")
+	check(#unknown.pieces == 1, "cube is one part")
+	local cubeX0, cubeX1, cubeY0, cubeY1, cubeZ0, cubeZ1 = DropModels.extent(unknown)
+	check(math.abs(cubeX0 - -0.65) < 1e-6 and math.abs(cubeX1 - 0.65) < 1e-6, "cube width")
+	check(math.abs(cubeY0 - -0.65) < 1e-6 and math.abs(cubeY1 - 0.65) < 1e-6, "cube height")
+	check(math.abs(cubeZ0 - -0.65) < 1e-6 and math.abs(cubeZ1 - 0.65) < 1e-6, "cube depth")
+	check(DropModels.fallback().id == "fallback", "fallback helper")
+end
+
 formatSpec()
 profileSpec()
 layoutSpec()
@@ -866,6 +1006,7 @@ retentionSpec()
 rebirthProgressSpec()
 purchaseNoticeSpec()
 scriptableSpec()
+dropModelSpec()
 
 if failures > 0 then
 	error(tostring(failures) .. " check(s) failed")
