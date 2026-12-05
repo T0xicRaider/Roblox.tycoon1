@@ -75,20 +75,12 @@ local config: Contract.EconomyConfig = {
 			dropInterval = 2,
 		},
 		{
-			id = "ingot-collector",
-			displayName = "Ingot Collector",
-			description = "Pays out every part that reaches the end of the line.",
-			kind = "collector",
-			cost = 1_500,
-			requires = { "billet-press" },
-		},
-		{
 			id = "slag-belt",
 			displayName = "Slag Belt",
 			description = "Speeds the belt and carries starter stampings to the collector.",
 			kind = "belt",
 			cost = 2_000,
-			requires = { "ingot-collector" },
+			requires = { "billet-press" },
 			beltSpeed = 22,
 		},
 		{
