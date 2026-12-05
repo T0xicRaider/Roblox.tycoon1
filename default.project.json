@@ -16,6 +16,9 @@
     },
 
     "StarterPlayer": {
+      "$properties": {
+        "CharacterWalkSpeed": 17.3
+      },
       "StarterPlayerScripts": {
         "Client": {
           "$path": "src/client"

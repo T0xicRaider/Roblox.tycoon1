@@ -13,9 +13,22 @@ local Shop = require(script.Parent:WaitForChild("Shop"))
 local TycoonServer = {}
 
 local started = false
+-- Default Roblox walk speed is 16. The bays are wider, so this is 8% faster.
+local WALK_SPEED = 17.3
+
+local function setWalkSpeed(character: Model)
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid ~= nil and humanoid:IsA("Humanoid") then
+		humanoid.WalkSpeed = WALK_SPEED
+	end
+end
 
 local function onPlayerAdded(player: Player)
 	PlayerData.add(player)
+	player.CharacterAdded:Connect(setWalkSpeed)
+	if player.Character ~= nil then
+		setWalkSpeed(player.Character)
+	end
 end
 
 local function onPlayerRemoving(player: Player)

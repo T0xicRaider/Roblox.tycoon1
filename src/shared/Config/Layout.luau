@@ -2,12 +2,12 @@
 -- Plot geometry in studs, relative to each plot's center on the floor.
 -- +X is right of the belt, +Z is toward the collector, -Z is the entrance.
 --
--- Droppers stand in two staggered columns on the left of the belt, upstream.
+-- Droppers alternate left and right of the belt, each a step further along it.
 -- Each chute aims at the belt. Furnace arches are downstream of that bank, so a
 -- part still passes every owned upgrader.
 --
 -- Buttons sit beside the thing they buy, on a side you can walk:
---   dropper    outer side of that press, with a lane between the columns
+--   dropper    outer side of that press, away from the belt
 --   furnace    just off the left of its arch
 --   belt       just off the right of the belt, at the bay that upgrade speeds up
 --   floor      on the left path, at the front row of the wing it opens
@@ -36,19 +36,18 @@ Layout.beltX = 0
 -- Authored speed 16 crosses this many studs in 8.5s, matching the old belt.
 Layout.beltReferenceLength = 136
 
-local ROW_PITCH = 9.5
-local COLUMN_STAGGER = 4.75
+local DROP_STEP = 8.5
 local DROPPER_HALF = 1.65
 local PAD_HALF = Layout.padSize / 2
 local OWN_GAP = 1.2
-local COLUMN_LANE = 4
 local BESIDE = DROPPER_HALF + PAD_HALF + OWN_GAP
-local NEAR_X = -(Layout.beltHalfWidth + 2.6)
-local NEAR_PAD_X = NEAR_X - BESIDE
-local FAR_X = NEAR_PAD_X - PAD_HALF - COLUMN_LANE - DROPPER_HALF
-local FAR_PAD_X = FAR_X - BESIDE
-local NEAR_LIP_Y = 4.8
-local FAR_LIP_Y = 7.2
+local SIDE_CLEAR = Layout.beltHalfWidth + 2.6
+local LEFT_MACHINE_X = -SIDE_CLEAR
+-- Right presses sit further out so their buttons clear the belt buttons on that side.
+local RIGHT_MACHINE_X = 16
+local LEFT_PAD_X = LEFT_MACHINE_X - BESIDE
+local RIGHT_PAD_X = RIGHT_MACHINE_X + BESIDE
+local LIP_Y = 4.8
 local MOUTH_RAISE = 1.7
 local FURNACE_GAP = 10
 local FURNACE_STEP = 16
@@ -253,8 +252,7 @@ function Layout.compute(upgrades: { any }): Result
 	end
 	local lastDropperFromFront = FRONT_BELT
 	if dropperCount > 0 then
-		local rows = math.ceil(dropperCount / 2)
-		lastDropperFromFront = FRONT_FIRST_DROP + (rows - 1) * ROW_PITCH + COLUMN_STAGGER
+		lastDropperFromFront = FRONT_FIRST_DROP + (dropperCount - 1) * DROP_STEP
 	end
 	local furnaceStartFromFront = lastDropperFromFront + FURNACE_GAP
 	local lastFurnaceFromFront = furnaceStartFromFront
@@ -321,12 +319,11 @@ function Layout.compute(upgrades: { any }): Result
 	for _, item in ipairs(items) do
 		if item.kind == "dropper" then
 			dropperIndex += 1
-			local row = math.floor((dropperIndex - 1) / 2)
-			local near = dropperIndex % 2 == 1
-			local z = zFirst + row * ROW_PITCH + (if near then 0 else COLUMN_STAGGER)
-			local machineX = if near then NEAR_X else FAR_X
-			local padX = if near then NEAR_PAD_X else FAR_PAD_X
-			local lipY = if near then NEAR_LIP_Y else FAR_LIP_Y
+			local onLeft = dropperIndex % 2 == 1
+			local z = zFirst + (dropperIndex - 1) * DROP_STEP
+			local machineX = if onLeft then LEFT_MACHINE_X else RIGHT_MACHINE_X
+			local padX = if onLeft then LEFT_PAD_X else RIGHT_PAD_X
+			local lipY = LIP_Y
 			local span = dropperSpanByZone[item.zone]
 			if span == nil then
 				dropperSpanByZone[item.zone] = { min = z, max = z }
@@ -338,20 +335,20 @@ function Layout.compute(upgrades: { any }): Result
 				id = item.id,
 				kind = item.kind,
 				zone = item.zone,
-				side = -1,
+				side = if onLeft then -1 else 1,
 				machineX = machineX,
 				machineY = machineY(item.kind),
 				machineZ = z,
 				padX = padX,
 				padY = PAD_Y,
 				padZ = z,
-				lane = if near then -0.7 else 0.7,
+				lane = if onLeft then -0.7 else 0.7,
 				gateZ = nil,
 				multiplier = nil,
-				mouthX = machineX + 1.15,
+				mouthX = machineX + (if onLeft then 1.15 else -1.15),
 				mouthY = lipY + MOUTH_RAISE,
 				mouthZ = z,
-				lipX = if near then Layout.beltX - 1.05 else Layout.beltX + 0.15,
+				lipX = Layout.beltX + (if onLeft then -1.05 else 1.05),
 				lipY = lipY,
 				lipZ = z,
 			}

@@ -73,6 +73,25 @@ local function profileSpec()
 	check(Profile.sanitize({ cash = 1, rebirths = -1, owned = {} }, known) == nil, "negative rebirths")
 	check(Profile.sanitize({ cash = 1, rebirths = 0, owned = "press" }, known) == nil, "owned string")
 	check(Profile.sanitize({ cash = 1, rebirths = 0 }, known) ~= nil, "missing owned")
+
+	local retired = Profile.sanitize({
+		cash = 40,
+		rebirths = 1,
+		owned = { "press", "ingot-collector", "belt", "ingot-collector" },
+	}, known)
+	check(retired ~= nil, "retired collector still loads")
+	if retired ~= nil then
+		check(retired.cash == 1540, "collector cost is refunded once " .. tostring(retired.cash))
+		check(retired.rebirths == 1, "rebirths kept")
+		check(#retired.owned == 2, "retired id is dropped")
+		check(retired.owned[1] == "belt" and retired.owned[2] == "press", "other machines stay")
+	end
+	local retiredMap = Profile.sanitize({
+		cash = Profile.MaxCash - 100,
+		rebirths = 0,
+		owned = { ["ingot-collector"] = true },
+	}, known)
+	check(retiredMap ~= nil and retiredMap.cash == Profile.MaxCash, "refund stops at the cash cap")
 end
 
 local function parseEconomy(): { any }
@@ -226,10 +245,18 @@ local function padsSitBesideWhatTheyBuy(result: any)
 			anchorZ = result.collectorCenterZ
 			check(slot.padX < -result.beltHalfWidth, "collector pad is beside the collector " .. slot.id)
 		elseif slot.kind == "dropper" then
-			check(
-				slot.padX < slot.machineX and slot.machineX < result.beltX,
-				"dropper pad is outside its press " .. slot.id
-			)
+			local onLeft = slot.machineX < result.beltX
+			if onLeft then
+				check(
+					slot.padX < slot.machineX and slot.machineX < result.beltX,
+					"dropper pad is outside its press " .. slot.id
+				)
+			else
+				check(
+					slot.padX > slot.machineX and slot.machineX > result.beltX,
+					"dropper pad is outside its press " .. slot.id
+				)
+			end
 			if slot.machineZ > maxDropperZ then
 				maxDropperZ = slot.machineZ
 			end
@@ -423,6 +450,19 @@ local function layoutSpec()
 		end
 	end
 	check(beltCount == 4, "four belts")
+	local previousSide = 0
+	local alternating = 0
+	for _, slot in ipairs(result.slots) do
+		if slot.kind == "dropper" then
+			local side = if slot.machineX < result.beltX then -1 else 1
+			if previousSide ~= 0 then
+				check(side == -previousSide, "droppers alternate sides " .. slot.id)
+				alternating += 1
+			end
+			previousSide = side
+		end
+	end
+	check(alternating == 29, "every press after the first switches sides")
 
 	check(#result.gates == upgraders, "one gate per upgrader")
 	local previousZ = -math.huge
@@ -692,7 +732,7 @@ local function rebirthProgressSpec()
 	flushStep()
 	local minimum = tonumber(string.match(text, "minimumOwnedDroppers = (%d+)"))
 	check(minimum == 30, "economy still asks for 30 presses")
-	check(#economySteps == 48, "economy still has 48 machines")
+	check(#economySteps == 47, "economy still has 47 machines")
 	local owned: { [string]: boolean } = {}
 	local droppers = 0
 	for index, step in ipairs(economySteps) do
@@ -718,7 +758,7 @@ local function rebirthProgressSpec()
 				along.ownedSteps == index and along.ownedDroppers == droppers,
 				"step " .. tostring(index) .. " counts"
 			)
-			check(math.abs(along.progress - (index / 48)) < 0.001, "bar moves on every machine")
+			check(math.abs(along.progress - (index / 47)) < 0.001, "bar moves on every machine")
 		end
 	end
 	check(droppers == 30, "the list has 30 presses")
@@ -746,9 +786,9 @@ local function rebirthProgressSpec()
 		canRebirth = false,
 		hasSnapshot = true,
 	}, phrases())
-	check(opened.headline == "Rebirth to x2  ·  1/48", "first press headline " .. opened.headline)
+	check(opened.headline == "Rebirth to x2  ·  1/47", "first press headline " .. opened.headline)
 	check(
-		opened.requirement == "You have 1 of 30 presses. The bar counts every machine on the way (1/48).",
+		opened.requirement == "You have 1 of 30 presses. The bar counts every machine on the way (1/47).",
 		"first press requirement " .. opened.requirement
 	)
 end
