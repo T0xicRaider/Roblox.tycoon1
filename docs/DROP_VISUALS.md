@@ -58,7 +58,7 @@ These limits are part of the design. A recipe that breaks them is wrong even if 
 
 | Axis | Limit | Why |
 | --- | --- | --- |
-| X | ±0.62 (1.24 total) | Drop centers land at `beltX + slot.lane`. The two lanes are `±0.7`, so the centers are 1.4 apart. Today's cube is 1.3 wide and leaves a 0.1 gap. 1.24 leaves about 0.16. |
+| X | ±0.62 (1.24 total) | Presses alternate left and right of the belt. Both still land at `beltX + slot.lane`, and those lanes are `-0.7` and `+0.7`, so the centers stay 1.4 apart. Today's cube is 1.3 wide and leaves a 0.1 gap. 1.24 leaves about 0.16. |
 | Y | bottom −0.65, top ≤ 0.75 | Bottom matches the cube so the part sits on the belt. The top stays far under the furnace beam (`floorTop + 4.3`). |
 | Z | ±1.10 (2.20 total) | Long stock lies along the belt, not across the lanes. The chute is 1.2 wide in this axis, so a 2.2 part overhangs it by about half a stud on each side while it slides. That overhang is along the belt once it lands. |
 | Pieces | ≤ 6 | Counted below. The cap includes every visible primitive. |
@@ -465,7 +465,7 @@ Worst idle retention is `6 plots × 30 ids × 2 models × 6 pieces`, and only af
 
 ## How it hooks the spawn and sell path
 
-Layout, mouth, lip, lane, belt speed, furnace gates, and the collector test stay where they are. Another change is already moving the presses along the belt, including putting them on both sides. Recipes are local to the pivot, so a mouth or lane move does not require new piece offsets. That layout still lands drops at `lane = ±0.7`. If a later pass brings the two lanes closer than 1.4 studs, the X envelope has to shrink with them.
+Layout, mouth, lip, lane, belt speed, furnace gates, and the collector test stay where they are. Presses alternate left and right (`Layout`: odd droppers on the left, even on the right, chutes aimed inward). Both sides still set `lane` to `-0.7` or `+0.7`, so neighboring drops on the belt are 1.4 studs apart in X, the same gap the envelope was written for. A left chute and a right chute both run mostly along X, and the chute is still 1.2 studs wide in Z, so the Z overhang note is unchanged. Recipes stay local to the pivot. If a later pass brings the two lanes closer than 1.4 studs, the X envelope has to shrink with them.
 
 The only later edits in `PlotWorld` are the places that already talk about the single cube:
 
