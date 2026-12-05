@@ -101,3 +101,48 @@ Droppers alternate left and right along the belt. There is no Ingot Collector bu
 2. The shop and the next-buy bar should not offer an Ingot Collector.
 3. If you load an old save that already bought the Ingot Collector, cash should be $1,500 higher and that machine should not be in the bay. The other owned machines should still be there.
 4. The blue-purple pads on the outer path are still there. They are the floor buys that open the next wing. Do not expect them to be gone.
+
+### Drop shapes
+
+Each press stamps the part it is named for. The part is built from blocks, wedges, cylinders, and balls. Cash, furnace multipliers, belt speed, and the collector payout are unchanged. A part still pays when its center reaches the collector. Saves stay on `Foundry_v1`.
+
+1. Claim a bay and buy the free Slag Press. The drop is a rough dark lump with a bright top, not a plain glowing cube.
+2. Buy the Bolt Press. Its drop stands up: a shaft and a hex head. It should ride the other lane from the slag blank without the two touching.
+3. Buy the Rivet Press. Its drop is a short copper dome on a shank, smaller than the bolt.
+4. As later presses are bought, the part on the belt should match that press:
+
+| Press | What hits the belt |
+| --- | --- |
+| Slag Press | Rough corroded blank, hot top |
+| Bolt Press | Standing bolt, hex head |
+| Rivet Press | Short mushroom rivet, copper dome |
+| Plate Press | Thick ribbed plate, sheared edge |
+| Ingot Press | Tapered ingot |
+| Billet Press | Straight square bar, one hot end |
+| Nail Press | Nail on its side, point toward the collector |
+| Washer Press | Flat ring with a dark center |
+| Bracket Press | L-bracket |
+| Gear Press | Hub and four chunky teeth |
+| Rail Press | Rail section, wide foot and narrow head |
+| Beam Press | Short I-beam with equal flanges |
+| Sheet Press | Thin sheet with one curled edge |
+| Pipe Press | Tube with a dark hole and a hot rim |
+| Axle Press | Shaft with a collar at each end |
+| Sprocket Press | Thin toothed disc with a hole |
+| Anvil Press | Anvil with a horn |
+| Armor Press | Thick plate with a bright spine |
+| Turbine Press | Disc with four thin blades |
+| Piston Press | Fat skirt, crown, and a rod |
+| Chassis Press | Ladder frame |
+| Crown Press | Brass gear whose teeth point up |
+| Girder Press | Deep weathered I-beam with two rivets |
+| Coil Press | Short coil with a strap |
+| Hull Press | Red plate that rises at one end |
+| Keel Press | Long T-shaped bar |
+| Die Press | Brass block with two pins |
+| Mandrel Press | Stepped bar with one collar and a round tip |
+| Trunnion Press | Block with pins out the sides |
+| Keystone Press | Three-step keystone with a bright boss |
+
+5. Let a part pass a furnace you own. It should pay more at the collector, and the shape should stay the same.
+6. Leave the bay. The parts should leave the belt. Reclaim it and the presses you still own should stamp the same shapes.
