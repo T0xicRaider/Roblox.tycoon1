@@ -88,7 +88,7 @@ local list: { Recipe } = {
 	make("plate-press", {
 		piece("Slab", "Block", 1.15, 0.22, 1.45, 0, -0.54, 0, { 168, 176, 188 }, "DiamondPlate", nil, nil),
 		piece("Rib", "Block", 0.16, 0.12, 1.20, 0, -0.37, 0, { 148, 156, 168 }, "Metal", nil, nil),
-		piece("Edge", "Block", 1.15, 0.10, 0.08, 0, -0.50, 0.68, "zone", "Neon", nil, nil),
+		piece("Edge", "Block", 1.15, 0.10, 0.08, 0, -0.50, 0.75, "zone", "Neon", nil, nil),
 	}),
 	make("ingot-press", {
 		piece("Body", "Block", 0.80, 0.50, 1.05, 0, -0.40, 0, { 142, 98, 62 }, "CorrodedMetal", nil, nil),
@@ -111,8 +111,8 @@ local list: { Recipe } = {
 	}),
 	make("billet-press", {
 		piece("Bar", "Block", 0.52, 0.52, 1.90, 0, -0.39, 0, { 150, 158, 170 }, "Metal", nil, nil),
-		piece("HotEnd", "Block", 0.52, 0.52, 0.08, 0, -0.39, 0.91, "zone", "Neon", nil, nil),
-		piece("ColdEnd", "Block", 0.52, 0.52, 0.08, 0, -0.39, -0.91, { 96, 102, 112 }, "Metal", nil, nil),
+		piece("HotEnd", "Block", 0.52, 0.52, 0.08, 0, -0.39, 0.97, "zone", "Neon", nil, nil),
+		piece("ColdEnd", "Block", 0.52, 0.52, 0.08, 0, -0.39, -0.97, { 96, 102, 112 }, "Metal", nil, nil),
 	}),
 	make("nail-press", {
 		piece("Shank", "Cylinder", 1.22, 0.16, 0.16, 0, -0.45, -0.03, { 190, 196, 204 }, "Metal", { 0, 90, 0 }, nil),
@@ -140,7 +140,7 @@ local list: { Recipe } = {
 		piece("Foot", "Block", 0.72, 0.12, 2.05, 0, -0.59, 0, { 96, 102, 112 }, "Metal", nil, nil),
 		piece("Web", "Block", 0.16, 0.36, 2.05, 0, -0.35, 0, { 110, 116, 126 }, "Metal", nil, nil),
 		piece("Head", "Block", 0.36, 0.18, 2.05, 0, -0.08, 0, { 128, 134, 144 }, "Metal", nil, nil),
-		piece("Cut", "Block", 0.36, 0.18, 0.06, 0, -0.08, 0.99, "zone", "Neon", nil, nil),
+		piece("Cut", "Block", 0.36, 0.18, 0.06, 0, -0.08, 1.04, "zone", "Neon", nil, nil),
 	}),
 	make("beam-press", {
 		piece("Flange", "Block", 0.82, 0.12, 1.85, 0, -0.59, 0, { 132, 140, 152 }, "Metal", nil, nil),
@@ -150,7 +150,7 @@ local list: { Recipe } = {
 	make("sheet-press", {
 		piece("Panel", "Block", 1.20, 0.08, 1.90, 0, -0.61, 0, { 198, 206, 216 }, "SmoothPlastic", nil, nil),
 		piece("Curl", "Cylinder", 1.70, 0.18, 0.18, 0.50, -0.56, 0, { 180, 188, 198 }, "Metal", { 0, 90, 0 }, nil),
-		piece("Lip", "Block", 0.08, 0.08, 1.70, -0.56, -0.61, 0, "zone", "Neon", nil, nil),
+		piece("Lip", "Block", 0.08, 0.08, 1.70, -0.58, -0.61, 0, "zone", "Neon", nil, nil),
 	}),
 	make("pipe-press", {
 		piece("Wall", "Cylinder", 1.85, 0.52, 0.52, 0, -0.39, 0, { 120, 148, 168 }, "Metal", { 0, 90, 0 }, nil),
