@@ -61,12 +61,12 @@ Each purchase pad sits next to the thing it buys. Dropper, furnace, floor, and c
 
 The first rebirth is still about 50 minutes away. A bar under the next buy shows how far the bay is toward it, and that the first rebirth raises income to x2. Every machine moves the count, including a belt, furnace, or floor. Prices, income, and saves are unchanged. An old save does not need a new schema.
 
-1. On a fresh bay, wait until the cash cards finish loading. The rebirth bar should read `Rebirth to x2  ·  0/48`.
-2. Buy the free Slag Press. The bar should read `Rebirth to x2  ·  1/48`, and the fill should grow.
-3. Open Rebirth. It should say you have 1 of 30 presses, that the bar counts every machine on the way (1/48), and that rebirth raises income to x2. The confirm button stays dark.
-4. Buy the Bolt Press. The bar should read `Rebirth to x2  ·  2/48`. A later belt, furnace, or floor should move the count by one as well.
+1. On a fresh bay, wait until the cash cards finish loading. The rebirth bar should read `Rebirth to x2  ·  0/47`.
+2. Buy the free Slag Press. The bar should read `Rebirth to x2  ·  1/47`, and the fill should grow.
+3. Open Rebirth. It should say you have 1 of 30 presses, that the bar counts every machine on the way (1/47), and that rebirth raises income to x2. The confirm button stays dark.
+4. Buy the Bolt Press. The bar should read `Rebirth to x2  ·  2/47`. A later belt, furnace, or floor should move the count by one as well.
 5. Cash, prices, and the machines you already owned should be the same as before this build. Load an older save and confirm the cash, rebirths, and machines are still there.
-6. Shrink the Studio window short, or use a phone-sized view. Shop and Rebirth stay tappable, and the opening hint does not cover them. If the rebirth bar no longer fits, it hides and the Rebirth button shows the same count, such as `Rebirth 1/48`.
+6. Shrink the Studio window short, or use a phone-sized view. Shop and Rebirth stay tappable, and the opening hint does not cover them. If the rebirth bar no longer fits, it hides and the Rebirth button shows the same count, such as `Rebirth 1/47`.
 
 ### Named purchase
 
@@ -92,3 +92,12 @@ Lighting.Technology is not written while the game is running. ShadowMap still co
 
 1. Press Play and open the Output window. There should be no red errors. A warning about lighting, if one appears, still leaves the bays in the world.
 2. You should see the bays and a gold claim pad ahead of you on the ground.
+
+### Presses on both sides
+
+Droppers alternate left and right along the belt. There is no Ingot Collector button. Parts still pay when they reach the collector at the end of the line. Walking is a little faster.
+
+1. After you claim a bay, the Slag Press should be on the left of the belt and the Bolt Press on the right, a step further along. Each chute should point at the belt, and each button should sit on the outer side of its press.
+2. The shop and the next-buy bar should not offer an Ingot Collector.
+3. If you load an old save that already bought the Ingot Collector, cash should be $1,500 higher and that machine should not be in the bay. The other owned machines should still be there.
+4. The blue-purple pads on the outer path are still there. They are the floor buys that open the next wing. Do not expect them to be gone.

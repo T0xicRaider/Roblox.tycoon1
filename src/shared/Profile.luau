@@ -5,6 +5,10 @@ local Profile = {}
 
 Profile.MaxCash = 1e15
 Profile.MaxRebirths = 10000
+-- Removed from the shop. An old save that still lists one is paid back once, then the id is dropped.
+Profile.Retired = {
+	["ingot-collector"] = 1500,
+}
 
 export type Data = {
 	cash: number,
@@ -43,6 +47,8 @@ function Profile.sanitize(raw: any, knownIds: { [string]: boolean }): Data?
 
 	local owned: { string } = {}
 	local seen: { [string]: boolean } = {}
+	local refunded: { [string]: boolean } = {}
+	local refund = 0
 	local rawOwned = raw.owned
 	if rawOwned == nil then
 		rawOwned = {}
@@ -50,14 +56,31 @@ function Profile.sanitize(raw: any, knownIds: { [string]: boolean }): Data?
 	if typeof(rawOwned) ~= "table" then
 		return nil
 	end
+	local function payRetired(id: any)
+		if typeof(id) ~= "string" or refunded[id] == true then
+			return
+		end
+		local price = Profile.Retired[id]
+		if typeof(price) ~= "number" or not finite(price) or price <= 0 then
+			return
+		end
+		refunded[id] = true
+		refund += price
+	end
 	for key, value in rawOwned do
 		if value == true then
+			payRetired(key)
 			addId(owned, seen, knownIds, key)
 		else
+			payRetired(value)
 			addId(owned, seen, knownIds, value)
 		end
 	end
 	table.sort(owned)
+	cash += refund
+	if cash > Profile.MaxCash then
+		cash = Profile.MaxCash
+	end
 
 	return {
 		cash = cash,
