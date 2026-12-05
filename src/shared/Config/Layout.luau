@@ -20,7 +20,14 @@ local Layout = {}
 
 Layout.plotWidth = 148
 Layout.plotGap = 96
-Layout.floorTop = 1
+-- The baseplate's top face is Y=0. The bay slab is one stud thick on that face.
+Layout.baseplateTop = 0
+Layout.baseplateThickness = 20
+Layout.floorThickness = 1
+Layout.floorTop = Layout.baseplateTop + Layout.floorThickness
+Layout.claimLift = 0.08
+Layout.spawnThickness = 0.6
+Layout.approachLength = 28
 Layout.padHeight = 0.7
 Layout.padSize = 5.5
 Layout.beltHalfWidth = 4.5
@@ -111,6 +118,8 @@ export type Result = {
 	collectorFrontZ: number,
 	collectorCenterZ: number,
 	beltLength: number,
+	floorCenterY: number,
+	claimCenterY: number,
 	claimX: number,
 	claimZ: number,
 	claimSizeX: number,
@@ -138,6 +147,52 @@ local function machineY(kind: string): number
 		return Layout.floorTop + 1.6
 	end
 	return Layout.floorTop
+end
+
+function Layout.floorCenterY(): number
+	return Layout.baseplateTop + Layout.floorThickness / 2
+end
+
+function Layout.claimCenterY(): number
+	return Layout.floorTop + Layout.claimLift + Layout.padHeight / 2
+end
+
+function Layout.baseplateCenterY(): number
+	return Layout.baseplateTop - Layout.baseplateThickness / 2
+end
+
+function Layout.plotOrigins(plotCount: number, result: Result): { number }
+	local count = math.max(1, plotCount)
+	local stride = result.plotWidth + result.plotGap
+	local total = stride * count - result.plotGap
+	local first = -total / 2 + result.plotWidth / 2
+	local origins: { number } = {}
+	for index = 1, count do
+		origins[index] = first + (index - 1) * stride
+	end
+	return origins
+end
+
+export type SpawnPoint = {
+	x: number,
+	y: number,
+	z: number,
+}
+
+-- One stand on each bay's approach, sharing that bay's X so the claim pad is straight ahead.
+function Layout.spawnPoints(plotCount: number, result: Result): { SpawnPoint }
+	local front = -result.plotDepth / 2
+	local z = front - Layout.approachLength / 2
+	local y = Layout.floorTop + Layout.spawnThickness / 2
+	local points: { SpawnPoint } = {}
+	for _, originX in ipairs(Layout.plotOrigins(plotCount, result)) do
+		table.insert(points, {
+			x = originX,
+			y = y,
+			z = z,
+		})
+	end
+	return points
 end
 
 function Layout.baseplateSize(plotCount: number, result: Result): number
@@ -497,6 +552,8 @@ function Layout.compute(upgrades: { any }): Result
 		plotDepth = depth,
 		plotGap = Layout.plotGap,
 		floorTop = Layout.floorTop,
+		floorCenterY = Layout.floorCenterY(),
+		claimCenterY = Layout.claimCenterY(),
 		padHeight = Layout.padHeight,
 		padSize = Layout.padSize,
 		beltHalfWidth = Layout.beltHalfWidth,

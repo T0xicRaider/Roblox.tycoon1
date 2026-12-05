@@ -632,7 +632,7 @@ local function createPlot(index: number, originX: number, layout: Layout.Result,
 	local floor = Parts.create({
 		name = "Floor",
 		size = Vector3.new(layout.plotWidth, 1, layout.plotDepth),
-		position = Vector3.new(originX, 0.5, 0),
+		position = Vector3.new(originX, Layout.floorCenterY(), 0),
 		color = floorColor,
 		material = Enum.Material.Concrete,
 		parent = model,
@@ -733,7 +733,7 @@ local function createPlot(index: number, originX: number, layout: Layout.Result,
 	local claim = Parts.create({
 		name = "Claim",
 		size = Vector3.new(layout.claimSizeX, layout.padHeight, layout.claimSizeZ),
-		position = Vector3.new(originX + layout.claimX, layout.floorTop + layout.padHeight / 2, layout.claimZ),
+		position = Vector3.new(originX + layout.claimX, layout.claimCenterY, layout.claimZ),
 		color = Palette.claim,
 		material = Enum.Material.DiamondPlate,
 		parent = model,
@@ -962,12 +962,12 @@ local function createYard(layout: Layout.Result, world: Folder, origins: { numbe
 	local count = #origins
 	local stride = layout.plotWidth + layout.plotGap
 	local total = if count > 0 then stride * count - layout.plotGap else layout.plotWidth
-	local stripLength = 28
+	local stripLength = Layout.approachLength
 	for _, originX in origins do
 		Parts.create({
 			name = "Approach",
 			size = Vector3.new(16, 1, stripLength),
-			position = Vector3.new(originX, 0.5, front - stripLength / 2),
+			position = Vector3.new(originX, Layout.floorCenterY(), front - stripLength / 2),
 			color = Palette.path,
 			material = Enum.Material.Concrete,
 			parent = world,
@@ -980,17 +980,17 @@ local function createYard(layout: Layout.Result, world: Folder, origins: { numbe
 	local plaza = Parts.create({
 		name = "Plaza",
 		size = Vector3.new(total + 80, 1, plazaDepth),
-		position = Vector3.new(0, 0.5, front - 28 - plazaDepth / 2),
+		position = Vector3.new(0, Layout.floorCenterY(), front - Layout.approachLength - plazaDepth / 2),
 		color = Palette.plaza,
 		material = Enum.Material.Concrete,
 		parent = world,
 	})
 	local plazaZ = plaza.Position.Z
-	for _, x in { -30, 0, 30 } do
+	for _, point in ipairs(Layout.spawnPoints(count, layout)) do
 		local spawn = Instance.new("SpawnLocation")
 		spawn.Name = "FoundrySpawn"
-		spawn.Size = Vector3.new(12, 0.6, 12)
-		spawn.CFrame = CFrame.new(x, 1.3, plazaZ) * CFrame.Angles(0, math.pi, 0)
+		spawn.Size = Vector3.new(12, Layout.spawnThickness, 12)
+		spawn.CFrame = CFrame.new(point.x, point.y, point.z) * CFrame.Angles(0, math.pi, 0)
 		spawn.Anchored = true
 		spawn.Neutral = true
 		spawn.Duration = 0
@@ -1064,13 +1064,8 @@ function PlotWorld.build(hooks: WorldHooks)
 	Ambience.apply(Layout.baseplateSize(Contract.PlotCount, layout))
 
 	local count = Contract.PlotCount
-	local stride = layout.plotWidth + layout.plotGap
-	local total = stride * count - layout.plotGap
-	local firstCenter = -total / 2 + layout.plotWidth / 2
-	local origins: { number } = {}
-	for index = 1, count do
-		local originX = firstCenter + (index - 1) * stride
-		origins[index] = originX
+	local origins = Layout.plotOrigins(count, layout)
+	for index, originX in ipairs(origins) do
 		createPlot(index, originX, layout, world)
 	end
 	createYard(layout, world, origins)

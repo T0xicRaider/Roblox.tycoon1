@@ -380,6 +380,31 @@ local function layoutSpec()
 
 	local result = Layout.compute(upgrades)
 	check(#result.slots == #upgrades, "one slot per upgrade")
+	local floorBottom = result.floorCenterY - Layout.floorThickness / 2
+	check(floorBottom == Layout.baseplateTop, "floor bottom sits on the baseplate")
+	check(result.floorTop == floorBottom + Layout.floorThickness, "floor top is one slab above the baseplate")
+	local claimBottom = result.claimCenterY - result.padHeight / 2
+	check(claimBottom >= result.floorTop, "claim pad sits on the floor")
+	check(claimBottom > Layout.baseplateTop, "claim pad is above the baseplate")
+	check(result.claimCenterY == result.claimCenterY and result.claimCenterY < math.huge, "claim height is finite")
+	local origins = Layout.plotOrigins(6, result)
+	local spawns = Layout.spawnPoints(6, result)
+	check(#origins == 6 and #spawns == 6, "one approach spawn per bay")
+	for index, origin in ipairs(origins) do
+		local spawn = spawns[index]
+		check(spawn ~= nil and math.abs(spawn.x - origin) < 0.001, "spawn faces bay " .. tostring(index))
+		if spawn ~= nil then
+			check(spawn.z < result.claimZ, "spawn is in front of the claim")
+			check(spawn.y - Layout.spawnThickness / 2 >= result.floorTop - 0.001, "spawn rests on the ground")
+		end
+	end
+	local centerlineHasBay = false
+	for _, origin in ipairs(origins) do
+		if math.abs(origin) < 40 then
+			centerlineHasBay = true
+		end
+	end
+	check(not centerlineHasBay, "the plaza centerline is the gap, not a bay")
 	local ids: { [string]: boolean } = {}
 	for _, slot in ipairs(result.slots) do
 		check(ids[slot.id] ~= true, "duplicate " .. slot.id)
