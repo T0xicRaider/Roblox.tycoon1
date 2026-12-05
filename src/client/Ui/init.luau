@@ -32,6 +32,7 @@ local Ui = {}
 local TOPBAR_CLEARANCE = 36
 local BOTTOM_CLEARANCE = 12
 local PHONE_COLUMN = 480
+local SIDE_COLUMN = 380
 
 local started = false
 
@@ -205,14 +206,18 @@ function Ui.start()
 		if bounds.X < 1 or bounds.Y < 1 then
 			return
 		end
+		-- Keep the stats, shop, and rebirth stacked on the left. A centered column
+		-- sits in the camera's view of the bays.
+		column.AnchorPoint = Vector2.zero
+		column.Position = UDim2.fromScale(0, 0)
 		if bounds.X <= PHONE_COLUMN then
-			column.AnchorPoint = Vector2.zero
-			column.Position = UDim2.fromScale(0, 0)
 			column.Size = UDim2.fromScale(1, 1)
 		else
-			column.AnchorPoint = Vector2.new(0.5, 0)
-			column.Position = UDim2.fromScale(0.5, 0)
-			column.Size = UDim2.fromOffset(PHONE_COLUMN, bounds.Y)
+			local width = math.min(SIDE_COLUMN, bounds.X - 48)
+			if width < 280 then
+				width = bounds.X
+			end
+			column.Size = UDim2.fromOffset(width, bounds.Y)
 		end
 	end
 

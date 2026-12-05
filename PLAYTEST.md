@@ -76,3 +76,12 @@ Buying a machine, from its pad or from the shop, names that machine on the banne
 2. Buy the Bolt Press from its pad, or from the shop if you can afford it. The banner should name Bolt Press. If the shop is open, the same line shows at the top of the shop.
 3. Step on a machine you cannot afford yet. The banner should say you need more cash, in red, and should not say it was added.
 4. Cash, prices, and an older save's machines should be unchanged.
+
+### Claim pads and the side stats
+
+You spawn on the walk up to a bay, with that bay's gold claim pad straight ahead on the ground. The cash, income, and rebirth cards sit on the left, not in the middle of the view. Lighting is unchanged.
+
+1. Press Play. You should be standing on an orange approach, looking at a gold CLAIM pad a short walk ahead. The pad is on the bay floor, not floating and not under the ground. The bay walls are visible beside it.
+2. Step on the claim pad. The sign should switch to owned, and you should land inside that bay.
+3. On a wide Studio window, the cash cards, the next-buy bar, and the rebirth bar are on the left edge. The middle of the screen shows the bay. Shop and Rebirth stay at the bottom of that left column, not under the cards.
+4. Shrink the window to a phone width. Shop and Rebirth stay tappable, and the opening hint does not cover them.

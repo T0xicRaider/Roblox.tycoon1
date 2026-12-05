@@ -5,6 +5,7 @@
 local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 
+local Layout = require(game:GetService("ReplicatedStorage").Shared.Config.Layout)
 local Palette = require(game:GetService("ReplicatedStorage").Shared.Config.Palette)
 
 local Ambience = {}
@@ -78,8 +79,9 @@ function Ambience.apply(baseplateSize: number)
 		created.Parent = Workspace
 		baseplate = created
 	end
-	baseplate.Size = Vector3.new(size, 20, size)
-	baseplate.Position = Vector3.new(0, -10, 0)
+	baseplate.Anchored = true
+	baseplate.Size = Vector3.new(size, Layout.baseplateThickness, size)
+	baseplate.Position = Vector3.new(0, Layout.baseplateCenterY(), 0)
 	baseplate.Color = Palette.base
 	baseplate.Material = Enum.Material.Concrete
 	baseplate.TopSurface = Enum.SurfaceType.Smooth
