@@ -85,3 +85,10 @@ You spawn on the walk up to a bay, with that bay's gold claim pad straight ahead
 2. Step on the claim pad. The sign should switch to owned, and you should land inside that bay.
 3. On a wide Studio window, the cash cards, the next-buy bar, and the rebirth bar are on the left edge. The middle of the screen shows the bay. Shop and Rebirth stay at the bottom of that left column, not under the cards.
 4. Shrink the window to a phone width. Shop and Rebirth stay tappable, and the opening hint does not cover them.
+
+### Bays appear on Play
+
+Lighting.Technology is not written while the game is running. ShadowMap still comes from the place file. A lighting failure cannot skip building the bays.
+
+1. Press Play and open the Output window. There should be no red errors. A warning about lighting, if one appears, still leaves the bays in the world.
+2. You should see the bays and a gold claim pad ahead of you on the ground.
