@@ -40,9 +40,12 @@ Bay color comes from `Palette.zone`. `Layout` starts at zone 0 and increments wh
 
 Models are assemblies of `Part` (block, cylinder, ball) and `WedgePart`. No `UnionOperation`, no `MeshPart`, no `SpecialMesh`, no `SurfaceAppearance`, no decals, no sounds, and no asset ids of any kind. A bore is a darker cylinder in `Palette.dark` (`16, 18, 32`), slightly longer than the piece it pierces. It reads as a hole at belt scale.
 
-Piece offsets are in studs from the pivot, which is the point `PlotWorld` already writes. `+Y` is up, `+Z` points toward the collector, `+X` points to the right of the belt. An omitted rotation is `0, 0, 0` degrees, applied as `CFrame.Angles` after the offset:
+Piece offsets are in studs from the pivot, which is the point `PlotWorld` already writes. `+Y` is up, `+Z` points toward the collector, `+X` points to the right of the belt. Rotations in the tables are degrees. An omitted rotation is `0, 0, 0`. `CFrame.Angles` takes radians, so convert each component with `math.rad` before placing the piece:
 
 ```lua
+local rx = math.rad(degX)
+local ry = math.rad(degY)
+local rz = math.rad(degZ)
 pivot * CFrame.new(offset) * CFrame.Angles(rx, ry, rz)
 ```
 
@@ -153,7 +156,7 @@ Current: `1.3` cube, Neon `255, 140, 48`, value 10. A flat slab with a lengthwis
 | --- | --- | --- | --- | --- | --- | --- |
 | Slab | Block | `1.15, 0.22, 1.45` | `0, -0.54, 0` | | `168, 176, 188` | DiamondPlate |
 | Rib | Block | `0.16, 0.12, 1.20` | `0, -0.37, 0` | | `148, 156, 168` | Metal |
-| Edge | Block | `1.15, 0.10, 0.08` | `0, -0.50, 0.68` | | zone | Neon |
+| Edge | Block | `1.15, 0.10, 0.08` | `0, -0.50, 0.75` | | zone | Neon |
 
 ### `ingot-press` — Ingot Press
 
@@ -173,8 +176,8 @@ Current: `1.3` cube, Neon `255, 140, 48`, value 12. A straight bar. The `+Z` end
 | Piece | Shape | Size | Offset | Rotation | Color | Material |
 | --- | --- | --- | --- | --- | --- | --- |
 | Bar | Block | `0.52, 0.52, 1.90` | `0, -0.39, 0` | | `150, 158, 170` | Metal |
-| HotEnd | Block | `0.52, 0.52, 0.08` | `0, -0.39, 0.91` | | zone | Neon |
-| ColdEnd | Block | `0.52, 0.52, 0.08` | `0, -0.39, -0.91` | | `96, 102, 112` | Metal |
+| HotEnd | Block | `0.52, 0.52, 0.08` | `0, -0.39, 0.97` | | zone | Neon |
+| ColdEnd | Block | `0.52, 0.52, 0.08` | `0, -0.39, -0.97` | | `96, 102, 112` | Metal |
 
 ### `nail-press` — Nail Press
 
@@ -227,7 +230,7 @@ Current: `1.3` cube, Neon `255, 198, 72`, value 20. Foot wider than the head. Th
 | Foot | Block | `0.72, 0.12, 2.05` | `0, -0.59, 0` | | `96, 102, 112` | Metal |
 | Web | Block | `0.16, 0.36, 2.05` | `0, -0.35, 0` | | `110, 116, 126` | Metal |
 | Head | Block | `0.36, 0.18, 2.05` | `0, -0.08, 0` | | `128, 134, 144` | Metal |
-| Cut | Block | `0.36, 0.18, 0.06` | `0, -0.08, 0.99` | | zone | Neon |
+| Cut | Block | `0.36, 0.18, 0.06` | `0, -0.08, 1.04` | | zone | Neon |
 
 ### `beam-press` — Beam Press
 
@@ -247,7 +250,7 @@ Current: `1.3` cube, Neon `255, 198, 72`, value 24. Thinner and brighter than th
 | --- | --- | --- | --- | --- | --- | --- |
 | Panel | Block | `1.20, 0.08, 1.90` | `0, -0.61, 0` | | `198, 206, 216` | SmoothPlastic |
 | Curl | Cylinder | `1.70, 0.18, 0.18` | `0.50, -0.56, 0` | `0, 90, 0` | `180, 188, 198` | Metal |
-| Lip | Block | `0.08, 0.08, 1.70` | `-0.56, -0.61, 0` | | zone | Neon |
+| Lip | Block | `0.08, 0.08, 1.70` | `-0.58, -0.61, 0` | | zone | Neon |
 
 ### `pipe-press` — Pipe Press
 
@@ -494,7 +497,7 @@ export type Piece = {
 	shape: Shape,
 	size: { number }, -- X, Y, Z
 	offset: { number }, -- X, Y, Z
-	rotation: { number }?, -- degrees, omitted means 0, 0, 0
+	rotation: { number }?, -- degrees, omitted means 0, 0, 0; builder uses math.rad
 	color: { number } | "zone" | "dark",
 	material: "SmoothPlastic" | "Metal" | "DiamondPlate" | "CorrodedMetal" | "Neon",
 	zoneTint: number?, -- lerp the body color toward the bay color, 0..1
