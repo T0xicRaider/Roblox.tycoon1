@@ -13,7 +13,7 @@ local Hud = {}
 
 export type HudController = {
 	apply: (stats: Theme.Stats) -> (),
-	setBanner: (message: string) -> (),
+	setBanner: (message: string, tone: string?) -> (),
 }
 
 local CARD_HEIGHT = 64
@@ -430,7 +430,7 @@ function Hud.mount(parent: GuiObject, openShop: () -> (), openRebirth: () -> ())
 				lastPop = now
 			end
 		end,
-		setBanner = function(message: string)
+		setBanner = function(message: string, tone: string?)
 			bannerToken += 1
 			local token = bannerToken
 			if message == "" then
@@ -438,8 +438,10 @@ function Hud.mount(parent: GuiObject, openShop: () -> (), openRebirth: () -> ())
 				bannerText.Text = ""
 				return
 			end
+			local color = if tone == "good" then Theme.Amber else Theme.Ember
 			bannerText.Text = message
-			bannerText.TextColor3 = Theme.Ember
+			bannerText.TextColor3 = color
+			Theme.setStroke(banner, color, 2)
 			banner.Visible = true
 			task.delay(4, function()
 				if token == bannerToken then

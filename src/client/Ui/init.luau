@@ -20,6 +20,12 @@ if not contractModule:IsA("ModuleScript") then
 	error("Contract module missing")
 end
 local Contract = require(contractModule)
+local PurchaseNotice = require(sharedFolder:WaitForChild("PurchaseNotice"))
+local economyModule = sharedFolder:WaitForChild("Config"):WaitForChild("Economy")
+if not economyModule:IsA("ModuleScript") then
+	error("Economy module missing")
+end
+local Economy = require(economyModule)
 
 local Ui = {}
 
@@ -311,8 +317,9 @@ function Ui.start()
 				return
 			end
 			if ok then
-				hud.setBanner("")
-				shop.setStatus("Added to your bay.", "good")
+				local line = PurchaseNotice.line(upgradeId, Economy.upgrades)
+				hud.setBanner(line, "good")
+				shop.setStatus(line, "good")
 				return
 			end
 			local message = "Purchase failed."

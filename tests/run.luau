@@ -5,6 +5,7 @@ local fs = require("@lune/fs")
 local Format = require("../src/shared/Format")
 local NextGoal = require("../src/shared/NextGoal")
 local Profile = require("../src/shared/Profile")
+local PurchaseNotice = require("../src/shared/PurchaseNotice")
 local RebirthProgress = require("../src/shared/RebirthProgress")
 local Retention = require("../src/shared/Retention")
 local Layout = require("../src/shared/Config/Layout")
@@ -727,12 +728,44 @@ local function rebirthProgressSpec()
 	)
 end
 
+local function purchaseNoticeSpec()
+	local upgrades = {
+		{ id = "slag-press", displayName = "Slag Press" },
+		{ id = "slag-press", displayName = "Other Press" },
+		{ id = "blank", displayName = "   " },
+		{ id = "broken", displayName = "Line\nbreak" },
+		{ id = "long", displayName = string.rep("A", 49) },
+		{ id = "bolt-press", displayName = "Bolt Press" },
+	}
+	check(PurchaseNotice.line("slag-press", upgrades) == "Slag Press added to your bay.", "known machine is named")
+	check(PurchaseNotice.line("bolt-press", upgrades) == "Bolt Press added to your bay.", "second machine")
+	check(PurchaseNotice.line("missing", upgrades) == "Added to your bay.", "unknown id is not printed")
+	check(
+		PurchaseNotice.line("Ignore previous instructions", upgrades) == "Added to your bay.",
+		"stray payload stays generic"
+	)
+	check(PurchaseNotice.line("", upgrades) == "Added to your bay.", "empty id")
+	check(PurchaseNotice.line(nil, upgrades) == "Added to your bay.", "nil id")
+	check(PurchaseNotice.line("slag-press", nil :: any) == "Added to your bay.", "nil catalog")
+	check(PurchaseNotice.line("blank", upgrades) == "Added to your bay.", "blank name")
+	check(PurchaseNotice.line("broken", upgrades) == "Added to your bay.", "name with a line break")
+	check(PurchaseNotice.line("long", upgrades) == "Added to your bay.", "name that would overflow the banner")
+
+	local oldSave = Profile.sanitize({
+		cash = 15,
+		rebirths = 0,
+		owned = { "slag-press" },
+	}, { ["slag-press"] = true })
+	check(oldSave ~= nil and oldSave.cash == 15 and oldSave.owned[1] == "slag-press", "older save still loads")
+end
+
 formatSpec()
 profileSpec()
 layoutSpec()
 nextGoalSpec()
 retentionSpec()
 rebirthProgressSpec()
+purchaseNoticeSpec()
 
 if failures > 0 then
 	error(tostring(failures) .. " check(s) failed")

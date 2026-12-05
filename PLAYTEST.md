@@ -67,3 +67,12 @@ The first rebirth is still about 50 minutes away. A bar under the next buy shows
 4. Buy the Bolt Press. The bar should read `Rebirth to x2  ·  2/48`. A later belt, furnace, or floor should move the count by one as well.
 5. Cash, prices, and the machines you already owned should be the same as before this build. Load an older save and confirm the cash, rebirths, and machines are still there.
 6. Shrink the Studio window short, or use a phone-sized view. Shop and Rebirth stay tappable, and the opening hint does not cover them. If the rebirth bar no longer fits, it hides and the Rebirth button shows the same count, such as `Rebirth 1/48`.
+
+### Named purchase
+
+Buying a machine, from its pad or from the shop, names that machine on the banner. The banner uses the same amber as cash, not the red used for a failed buy. Prices, income, and saves are unchanged.
+
+1. Claim a bay and step on the free Slag Press. A banner should read `Slag Press added to your bay.`
+2. Buy the Bolt Press from its pad, or from the shop if you can afford it. The banner should name Bolt Press. If the shop is open, the same line shows at the top of the shop.
+3. Step on a machine you cannot afford yet. The banner should say you need more cash, in red, and should not say it was added.
+4. Cash, prices, and an older save's machines should be unchanged.
