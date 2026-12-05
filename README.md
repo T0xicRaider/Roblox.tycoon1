@@ -18,6 +18,7 @@ The public store name, description, and thumbnail prompts live in `marketing/` o
 | `src/client/Ui/` | Mobile HUD, shop, rebirth prompt, and the opening hint |
 | `src/client/TycoonClient.luau` | Button billboards and the next-machine highlight |
 | `docs/CONTRACT.md` | Rules every lane follows |
+| `docs/DROP_VISUALS.md` | Proposed shape of each dropper's drop |
 | `marketing/` | Titles, description, and image prompts |
 
 The server is the only authority for currency and unlocks. Clients send an upgrade id or a rebirth request, never an amount.

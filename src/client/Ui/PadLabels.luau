@@ -317,21 +317,30 @@ local function mount(pad: BasePart)
 
 	local connections: { RBXScriptConnection } = {}
 	local function bind(name: string)
-		table.insert(connections, pad:GetAttributeChangedSignal(name):Connect(function()
-			refresh(pad)
-		end))
+		table.insert(
+			connections,
+			pad:GetAttributeChangedSignal(name):Connect(function()
+				refresh(pad)
+			end)
+		)
 	end
 	bind(Contract.Attributes.UpgradeId)
 	bind(Contract.Attributes.Cost)
 	bind(Contract.Attributes.Owned)
-	table.insert(connections, pad.ChildAdded:Connect(function(child: Instance)
-		if child.Name == OLDER_PLATE then
-			quietOlderPlate(pad)
-		end
-	end))
-	table.insert(connections, pad.Destroying:Connect(function()
-		unmount(pad)
-	end))
+	table.insert(
+		connections,
+		pad.ChildAdded:Connect(function(child: Instance)
+			if child.Name == OLDER_PLATE then
+				quietOlderPlate(pad)
+			end
+		end)
+	)
+	table.insert(
+		connections,
+		pad.Destroying:Connect(function()
+			unmount(pad)
+		end)
+	)
 	mounted[pad] = connections
 
 	refresh(pad)
